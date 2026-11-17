@@ -43,10 +43,20 @@ export default function ProductCard({ product, onOpenDetails }: ProductCardProps
         </div>
 
         {/* Availability Badge */}
-        <div className="absolute top-3 right-3 bg-black-deep/90 border border-black-border px-2.5 py-1 rounded-lg backdrop-blur-md">
-          <span className="text-[10px] font-mono text-white-off/70 font-medium">
+        <div
+          className={`absolute top-3 right-3 bg-black-deep/90 border px-2.5 py-1 rounded-lg backdrop-blur-md ${
+            product.availability === "available"
+              ? "border-green-800/60 text-green-400"
+              : product.availability === "unavailable"
+              ? "border-red-900/60 text-red-400"
+              : "border-black-border text-white-off/70"
+          }`}
+        >
+          <span className="text-[10px] font-mono font-medium">
             {product.availability === "available"
               ? "In Stock"
+              : product.availability === "unavailable"
+              ? "Currently Unavailable"
               : "To be confirmed by shop"}
           </span>
         </div>
@@ -118,11 +128,19 @@ export default function ProductCard({ product, onOpenDetails }: ProductCardProps
           <button
             type="button"
             onClick={() => onOpenDetails(product)}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 text-white text-xs font-semibold transition shadow-md shadow-brand-950/40 shrink-0"
+            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition shadow-md shrink-0 ${
+              product.availability === "unavailable"
+                ? "bg-black-deep border border-black-border text-white-off/50 hover:border-black-muted"
+                : "bg-brand-600 hover:bg-brand-500 text-white shadow-brand-950/40"
+            }`}
             aria-label={`Configure portion and cut options for ${product.name}`}
           >
             <SlidersHorizontal className="w-3.5 h-3.5" />
-            <span>Configure Portion</span>
+            <span>
+              {product.availability === "unavailable"
+                ? "View Details"
+                : "Configure Portion"}
+            </span>
             <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
           </button>
         </div>

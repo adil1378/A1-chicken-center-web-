@@ -82,7 +82,19 @@ export default function CartDrawer() {
       clearTimeout(timer);
       unlockBodyScroll();
       window.removeEventListener("keydown", handleKeyDown);
-      lastActiveElementRef.current?.focus();
+
+      // Focus restoration: restore to previously focused element if still mounted;
+      // otherwise fallback to the persistent View Cart trigger (e.g. when opened from modal)
+      const target = lastActiveElementRef.current;
+      if (target && document.body.contains(target) && target !== document.body) {
+        target.focus();
+      } else {
+        const viewCartTrigger = (document.getElementById("view-cart-trigger") ||
+          document.querySelector('button[aria-label*="Open shopping cart"]')) as HTMLElement | null;
+        if (viewCartTrigger && document.body.contains(viewCartTrigger)) {
+          viewCartTrigger.focus();
+        }
+      }
     };
   }, [isCartOpen, closeCart]);
 
@@ -252,7 +264,8 @@ export default function CartDrawer() {
                           <button
                             type="button"
                             onClick={() => updateQuantity(item.id, item.quantity - 1)}
-                            className="p-1 rounded text-white-off hover:text-white transition"
+                            disabled={item.quantity <= 1}
+                            className="p-1 rounded text-white-off hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition"
                             aria-label={`Decrease quantity of ${item.productName}`}
                           >
                             <Minus className="w-3 h-3" />
@@ -263,7 +276,8 @@ export default function CartDrawer() {
                           <button
                             type="button"
                             onClick={() => updateQuantity(item.id, item.quantity + 1)}
-                            className="p-1 rounded text-white-off hover:text-white transition"
+                            disabled={item.quantity >= 20}
+                            className="p-1 rounded text-white-off hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition"
                             aria-label={`Increase quantity of ${item.productName}`}
                           >
                             <Plus className="w-3 h-3" />

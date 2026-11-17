@@ -124,7 +124,11 @@ export default function ProductDetailsDialog({
       clearTimeout(timer);
       unlockBodyScroll();
       window.removeEventListener("keydown", handleKeyDown);
-      lastActiveElementRef.current?.focus();
+      // Only restore focus to card button if cart drawer is NOT open
+      const cartOpen = document.querySelector('div[aria-label="Shopping Cart"]');
+      if (!cartOpen) {
+        lastActiveElementRef.current?.focus();
+      }
     };
   }, [isOpen, onClose]);
 
@@ -135,7 +139,7 @@ export default function ProductDetailsDialog({
   const { customizations } = product;
 
   const handleAddToCart = () => {
-    if (!isWeightValid) {
+    if (!isWeightValid || product.availability === "unavailable") {
       return;
     }
 
@@ -276,6 +280,8 @@ export default function ProductDetailsDialog({
             <span>
               {product.availability === "available"
                 ? "In Stock (Confirmed)"
+                : product.availability === "unavailable"
+                ? "Currently Unavailable (Out of Stock)"
                 : "Subject to shop confirmation"}
             </span>
           </div>
@@ -478,10 +484,12 @@ export default function ProductDetailsDialog({
           <button
             type="button"
             onClick={handleAddToCart}
-            disabled={!isWeightValid || addedNotice}
+            disabled={!isWeightValid || addedNotice || product.availability === "unavailable"}
             className={`w-full sm:w-auto px-6 py-3 rounded-2xl font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition shadow-lg ${
               addedNotice
                 ? "bg-green-600 text-white"
+                : product.availability === "unavailable"
+                ? "bg-black-border text-white-off/40 cursor-not-allowed border border-red-900/40"
                 : !isWeightValid
                 ? "bg-black-border text-white-off/40 cursor-not-allowed border border-brand-900/40"
                 : "bg-brand-600 hover:bg-brand-500 text-white shadow-brand-950/50"
@@ -492,6 +500,8 @@ export default function ProductDetailsDialog({
                 <CheckCircle2 className="w-4 h-4" />
                 <span>Added to Cart!</span>
               </>
+            ) : product.availability === "unavailable" ? (
+              <span>Currently Unavailable</span>
             ) : (
               <>
                 <ShoppingCart className="w-4 h-4" />

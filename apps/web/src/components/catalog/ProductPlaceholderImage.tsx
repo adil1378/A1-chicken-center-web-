@@ -27,7 +27,7 @@ export default function ProductPlaceholderImage({ categoryId, productName }: Pro
     <div
       className="w-full h-full min-h-[180px] bg-gradient-to-br from-black-surface via-black-deep to-brand-950/30 flex flex-col items-center justify-center p-6 text-center border border-brand-900/40 relative overflow-hidden group select-none"
       role="img"
-      aria-label={`${productName} custom butchery cut representation`}
+      aria-label={`${productName} visual representation`}
     >
       {/* Background subtle geometric lines */}
       <div className="absolute inset-0 bg-[radial-gradient(#EF4444_1px,transparent_1px)] [background-size:16px_16px] opacity-10 pointer-events-none" />
@@ -39,10 +39,10 @@ export default function ProductPlaceholderImage({ categoryId, productName }: Pro
 
       {/* Label */}
       <span className="text-xs font-mono font-bold text-brand-500 uppercase tracking-widest block mb-0.5">
-        Custom Butcher Cut
+        {categoryId === "eggs" ? "Table Eggs" : "Portioned Cut"}
       </span>
       <span className="text-[11px] text-white-off/70 font-medium">
-        Portioned for your recipe
+        {categoryId === "eggs" ? "Pack / tray selection" : "Portioned for your recipe"}
       </span>
     </div>
   );

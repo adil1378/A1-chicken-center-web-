@@ -40,13 +40,13 @@ export const CATEGORIES: Category[] = [
   {
     id: "country-chicken",
     name: "Country / Desi Chicken",
-    tagline: "Traditional desi chicken with firm texture and rich flavor",
+    tagline: "Traditional chicken cuts with firm texture suited for slow cooking",
     iconName: "Flame",
   },
   {
     id: "eggs",
     name: "Farm Fresh Eggs",
-    tagline: "Carefully selected table eggs in convenient packs and trays",
+    tagline: "Table eggs in convenient packs and trays",
     iconName: "Egg",
   },
 ];
@@ -140,7 +140,7 @@ export const PRODUCTS: Product[] = [
   // 3. Legs & Drumsticks
   {
     id: "chicken-drumsticks",
-    name: "Fresh Chicken Drumsticks",
+    name: "Chicken Drumsticks",
     categoryId: "legs-drumsticks",
     categoryName: "Legs & Drumsticks",
     description: "Plump bone-in drumsticks with tender dark meat that holds moisture and absorbs rich marinades during cooking.",
@@ -202,10 +202,10 @@ export const PRODUCTS: Product[] = [
   },
   {
     id: "chicken-wings",
-    name: "Fresh Chicken Wings",
+    name: "Chicken Wings",
     categoryId: "lollipop-wings",
     categoryName: "Lollipop & Wings",
-    description: "Bone-in whole chicken wings including drumette and wingette. Great for high-heat baking, frying, or broths.",
+    description: "Bone-in whole chicken wings including drumette and wingette. Great for baking, frying, or broths.",
     culinaryUse: "Hot Wings, Barbecue Grills, Soup Broths, Crispy Wings",
     imageSrc: null, // Intentional themed illustration placeholder
     unitType: "kg",
@@ -228,7 +228,7 @@ export const PRODUCTS: Product[] = [
     name: "Whole Dressed Chicken",
     categoryId: "whole-chicken",
     categoryName: "Whole Dressed Chicken",
-    description: "Complete chicken dressed and cleaned with organs removed. Ready for full bird roasting, tandoori, or home portioning.",
+    description: "Whole chicken carcass dressed with organs removed upon request. Suited for full bird roasting, tandoori, or home portioning.",
     culinaryUse: "Whole Oven Roasting, Rotisserie, Tandoori Murgh, Broths",
     imageSrc: "/assets/images/whole-dressed-center.jpg",
     unitType: "kg",
@@ -252,7 +252,7 @@ export const PRODUCTS: Product[] = [
     name: "Country / Desi Chicken",
     categoryId: "country-chicken",
     categoryName: "Country / Desi Chicken",
-    description: "Country / Desi chicken cuts offering firm muscle texture suited for traditional curry preparations and slow-simmered broths.",
+    description: "Country / Desi style chicken cuts offering firm muscle texture suited for traditional curry preparations and slow-simmered broths.",
     culinaryUse: "Country Chicken Curry, Nati Koli Saaru, Traditional Soups",
     imageSrc: null, // Intentional themed illustration placeholder
     unitType: "kg",
@@ -275,7 +275,7 @@ export const PRODUCTS: Product[] = [
     name: "Farm Fresh Brown Eggs (Tray of 30)",
     categoryId: "eggs",
     categoryName: "Farm Fresh Eggs",
-    description: "Table brown eggs packed in a sturdy 30-egg pulp tray suitable for family cooking and everyday kitchen recipes.",
+    description: "Table brown eggs packed in a 30-egg tray for family cooking and everyday kitchen recipes.",
     culinaryUse: "Boiled Eggs, Omelettes, Curries, Baking, Everyday Breakfast",
     imageSrc: null, // Intentional themed illustration placeholder
     unitType: "tray",
@@ -295,7 +295,7 @@ export const PRODUCTS: Product[] = [
     name: "Farm Fresh White Eggs (Pack of 12)",
     categoryId: "eggs",
     categoryName: "Farm Fresh Eggs",
-    description: "Table white eggs packed in a protective carton of 12 for home cooking and breakfast preparation.",
+    description: "Table white eggs packed in a protective carton of 12 for home cooking and breakfast recipes.",
     culinaryUse: "Breakfast Cooking, Poached Eggs, Scrambles, Baking",
     imageSrc: null, // Intentional themed illustration placeholder
     unitType: "pack",

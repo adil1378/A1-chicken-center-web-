@@ -5,8 +5,10 @@ import { CartProvider, useCart } from "@/context/CartContext";
 import ProductCatalog from "@/components/catalog/ProductCatalog";
 import WeightSelector from "@/components/catalog/WeightSelector";
 import ProductPlaceholderImage from "@/components/catalog/ProductPlaceholderImage";
+import ProductCard from "@/components/catalog/ProductCard";
+import ProductDetailsDialog from "@/components/catalog/ProductDetailsDialog";
 import { resetBodyScrollLock, getBodyScrollLockCount } from "@/utils/scrollLock";
-import { PRODUCTS } from "@/data/products";
+import { Product } from "@/types/catalog";
 
 // Mock next/image
 vi.mock("next/image", () => ({
@@ -82,24 +84,19 @@ describe("Phase 3: Product Catalog & Shopping UI", () => {
         );
       });
 
-      // Initially shows all products
       expect(screen.getAllByRole("heading", { level: 3 }).length).toBeGreaterThan(5);
 
-      // Filter by "Farm Fresh Eggs"
       const eggsBtn = screen.getByRole("button", { name: /Farm Fresh Eggs/i });
       await act(async () => {
         fireEvent.click(eggsBtn);
       });
 
-      // In eggs category, should show eggs products
       expect(screen.getByText("Farm Fresh White Eggs (Pack of 12)")).toBeDefined();
       expect(screen.getByText("Farm Fresh Brown Eggs (Tray of 30)")).toBeDefined();
-
-      // Curry cut products should not be displayed in eggs category
       expect(screen.queryByText("Curry Cut Chicken (Skinless)")).toBeNull();
     });
 
-    it("displays unconfirmed availability badges on product cards", async () => {
+    it("displays unconfirmed availability badges on unconfirmed product cards", async () => {
       await act(async () => {
         render(
           <CartProvider>
@@ -110,6 +107,79 @@ describe("Phase 3: Product Catalog & Shopping UI", () => {
 
       const badges = screen.getAllByText(/To be confirmed by shop/i);
       expect(badges.length).toBeGreaterThan(0);
+    });
+  });
+
+  describe("Distinct Availability States (available, unconfirmed, unavailable)", () => {
+    const baseProduct: Product = {
+      id: "test-item",
+      name: "Test Poultry Cut",
+      categoryId: "curry-cut",
+      categoryName: "Curry Cut Chicken",
+      description: "Test description for availability testing.",
+      culinaryUse: "Curry",
+      imageSrc: null,
+      unitType: "kg",
+      defaultWeight: 1.0,
+      pricePerUnit: null,
+      availability: "unconfirmed",
+      customizations: {
+        supportsPieceSize: true,
+        pieceSizes: ["Medium (Standard)"],
+      },
+    };
+
+    it("handles available state distinctly: displays In Stock and enables ordering", () => {
+      const product: Product = { ...baseProduct, availability: "available" };
+      const onOpen = vi.fn();
+      render(<ProductCard product={product} onOpenDetails={onOpen} />);
+
+      expect(screen.getByText("In Stock")).toBeDefined();
+      expect(screen.queryByText(/To be confirmed by shop/i)).toBeNull();
+      expect(screen.queryByText(/Currently Unavailable/i)).toBeNull();
+
+      const btn = screen.getByRole("button", { name: /Configure portion and cut options for Test Poultry Cut/i });
+      expect(btn.textContent).toContain("Configure Portion");
+    });
+
+    it("handles unconfirmed state distinctly: displays To be confirmed by shop", () => {
+      const product: Product = { ...baseProduct, availability: "unconfirmed" };
+      const onOpen = vi.fn();
+      render(<ProductCard product={product} onOpenDetails={onOpen} />);
+
+      expect(screen.getByText("To be confirmed by shop")).toBeDefined();
+      expect(screen.queryByText("In Stock")).toBeNull();
+      expect(screen.queryByText(/Currently Unavailable/i)).toBeNull();
+    });
+
+    it("handles unavailable state distinctly: never labels unavailable products as awaiting confirmation", () => {
+      const product: Product = { ...baseProduct, availability: "unavailable" };
+      const onOpen = vi.fn();
+      render(<ProductCard product={product} onOpenDetails={onOpen} />);
+
+      // MUST display Currently Unavailable
+      expect(screen.getByText("Currently Unavailable")).toBeDefined();
+      // MUST NEVER display To be confirmed by shop or In Stock
+      expect(screen.queryByText(/To be confirmed by shop/i)).toBeNull();
+      expect(screen.queryByText("In Stock")).toBeNull();
+
+      const btn = screen.getByRole("button", { name: /Configure portion and cut options for Test Poultry Cut/i });
+      expect(btn.textContent).toContain("View Details");
+    });
+
+    it("disables Add to Cart button when product is unavailable in ProductDetailsDialog", () => {
+      const product: Product = { ...baseProduct, availability: "unavailable" };
+      render(
+        <CartProvider>
+          <ProductDetailsDialog product={product} isOpen={true} onClose={vi.fn()} />
+        </CartProvider>
+      );
+
+      expect(screen.getByText("Currently Unavailable (Out of Stock)")).toBeDefined();
+      expect(screen.queryByText(/Subject to shop confirmation/i)).toBeNull();
+
+      const addBtn = screen.getByRole("button", { name: /Currently Unavailable/i });
+      expect(addBtn.hasAttribute("disabled")).toBe(true);
     });
   });
 
@@ -138,7 +208,6 @@ describe("Phase 3: Product Catalog & Shopping UI", () => {
       const title = within(dialog).getByRole("heading", { level: 2, name: "Curry Cut Chicken (Skinless)" });
       expect(title).toBeDefined();
 
-      // Check availability status notice in dialog
       expect(within(dialog).getByText(/Subject to shop confirmation/i)).toBeDefined();
     });
 
@@ -242,14 +311,12 @@ describe("Phase 3: Product Catalog & Shopping UI", () => {
         );
       });
 
-      // Click 500g preset
       const preset500g = screen.getByRole("button", { name: /500 g/i });
       await act(async () => {
         fireEvent.click(preset500g);
       });
       expect(handleWeightChange).toHaveBeenCalledWith(0.5);
 
-      // Toggle custom mode
       const customBtn = screen.getByRole("button", { name: /Custom/i });
       await act(async () => {
         fireEvent.click(customBtn);
@@ -326,7 +393,6 @@ describe("Phase 3: Product Catalog & Shopping UI", () => {
         );
       });
 
-      // Open Curry Cut
       const configureBtn = screen.getByRole("button", {
         name: /Configure portion and cut options for Curry Cut Chicken \(Skinless\)/i,
       });
@@ -334,7 +400,6 @@ describe("Phase 3: Product Catalog & Shopping UI", () => {
         fireEvent.click(configureBtn);
       });
 
-      // Switch to Custom weight
       const customBtn = screen.getByRole("button", { name: /Custom/i });
       await act(async () => {
         fireEvent.click(customBtn);
@@ -347,20 +412,179 @@ describe("Phase 3: Product Catalog & Shopping UI", () => {
         fireEvent.change(weightInput, { target: { value: "0.05" } });
       });
 
-      // The validation error should appear
       expect(screen.getByRole("alert")).toBeDefined();
 
-      // The Add to Cart button MUST be disabled
       const addToCartBtn = screen.getByRole("button", { name: /Add 1 to Cart/i });
       expect(addToCartBtn.hasAttribute("disabled")).toBe(true);
 
-      // Clicking disabled Add to Cart must NOT add item or open Cart drawer
       await act(async () => {
         fireEvent.click(addToCartBtn);
       });
 
-      // Cart drawer should NOT be open
       expect(screen.queryByRole("dialog", { name: /Shopping Cart/i })).toBeNull();
+    });
+  });
+
+  describe("Cart Accessibility: Focus Containment, Disabled Controls & Escape", () => {
+    it("contains keyboard focus within CartDrawer using Tab and Shift+Tab", async () => {
+      await act(async () => {
+        render(
+          <CartProvider>
+            <ProductCatalog />
+          </CartProvider>
+        );
+      });
+
+      // Add item to cart
+      const configureBtn = screen.getByRole("button", {
+        name: /Configure portion and cut options for Curry Cut Chicken \(Skinless\)/i,
+      });
+      await act(async () => {
+        fireEvent.click(configureBtn);
+      });
+
+      const addToCartBtn = screen.getByRole("button", { name: /Add 1 to Cart/i });
+      await act(async () => {
+        fireEvent.click(addToCartBtn);
+      });
+
+      const cartDrawer = screen.getByRole("dialog", { name: /Shopping Cart/i });
+      expect(cartDrawer).toBeDefined();
+
+      // Find all focusable elements inside cart drawer excluding disabled ones
+      const focusable = cartDrawer.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), [href]:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]):not([disabled])'
+      );
+      expect(focusable.length).toBeGreaterThan(1);
+
+      const firstElement = focusable[0];
+      const lastElement = focusable[focusable.length - 1];
+
+      // 1. Shift+Tab on first element should wrap to last element
+      firstElement.focus();
+      expect(document.activeElement).toBe(firstElement);
+
+      fireEvent.keyDown(cartDrawer, { key: "Tab", shiftKey: true });
+      expect(document.activeElement).toBe(lastElement);
+
+      // 2. Tab on last element should wrap to first element
+      lastElement.focus();
+      expect(document.activeElement).toBe(lastElement);
+
+      fireEvent.keyDown(cartDrawer, { key: "Tab", shiftKey: false });
+      expect(document.activeElement).toBe(firstElement);
+    });
+
+    it("skips disabled controls in cart focus containment", async () => {
+      await act(async () => {
+        render(
+          <CartProvider>
+            <ProductCatalog />
+          </CartProvider>
+        );
+      });
+
+      // Add 1 item (quantity: 1)
+      const configureBtn = screen.getByRole("button", {
+        name: /Configure portion and cut options for Curry Cut Chicken \(Skinless\)/i,
+      });
+      await act(async () => {
+        fireEvent.click(configureBtn);
+      });
+
+      const addToCartBtn = screen.getByRole("button", { name: /Add 1 to Cart/i });
+      await act(async () => {
+        fireEvent.click(addToCartBtn);
+      });
+
+      const cartDrawer = screen.getByRole("dialog", { name: /Shopping Cart/i });
+
+      // The decrease quantity button is disabled because quantity is 1
+      const decreaseBtn = within(cartDrawer).getByRole("button", {
+        name: /Decrease quantity of Curry Cut Chicken/i,
+      });
+      expect(decreaseBtn.hasAttribute("disabled")).toBe(true);
+
+      // Verify disabled button is NOT included in focusable elements
+      const focusable = Array.from(
+        cartDrawer.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href]:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]):not([disabled])'
+        )
+      );
+      expect(focusable.includes(decreaseBtn)).toBe(false);
+    });
+
+    it("closes CartDrawer when Escape key is pressed", async () => {
+      await act(async () => {
+        render(
+          <CartProvider>
+            <ProductCatalog />
+          </CartProvider>
+        );
+      });
+
+      // Open empty cart
+      const viewCartBtn = screen.getByRole("button", { name: /Open shopping cart with 0 items/i });
+      await act(async () => {
+        fireEvent.click(viewCartBtn);
+      });
+
+      expect(screen.getByRole("dialog", { name: /Shopping Cart/i })).toBeDefined();
+
+      // Press Escape
+      await act(async () => {
+        fireEvent.keyDown(window, { key: "Escape" });
+      });
+
+      expect(screen.queryByRole("dialog", { name: /Shopping Cart/i })).toBeNull();
+    });
+
+    it("focus restoration: restores focus to persistent View Cart trigger when opened from dialog and closed", async () => {
+      await act(async () => {
+        render(
+          <CartProvider>
+            <ProductCatalog />
+          </CartProvider>
+        );
+      });
+
+      const viewCartTrigger = document.getElementById("view-cart-trigger");
+      expect(viewCartTrigger).toBeDefined();
+
+      // 1. Open dialog from product card
+      const configureBtn = screen.getByRole("button", {
+        name: /Configure portion and cut options for Curry Cut Chicken \(Skinless\)/i,
+      });
+      await act(async () => {
+        fireEvent.click(configureBtn);
+      });
+
+      // 2. Click Add to Cart inside dialog
+      const addToCartBtn = screen.getByRole("button", { name: /Add 1 to Cart/i });
+      await act(async () => {
+        fireEvent.click(addToCartBtn);
+      });
+
+      // 3. Wait for ProductDetailsDialog to complete its 400ms close timeout and unmount
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 450));
+      });
+
+      // At this point, the dialog's Add to Cart button is UNMOUNTED from the DOM
+      expect(screen.queryByRole("button", { name: /Add 1 to Cart/i })).toBeNull();
+
+      // Cart drawer is open
+      const cartDrawer = screen.getByRole("dialog", { name: /Shopping Cart/i });
+      expect(cartDrawer).toBeDefined();
+
+      // 4. Close the cart drawer
+      const closeCartBtn = within(cartDrawer).getByRole("button", { name: /Close cart/i });
+      await act(async () => {
+        fireEvent.click(closeCartBtn);
+      });
+
+      // 5. Focus MUST be safely restored to the persistent View Cart trigger, NOT lost or on unmounted element!
+      expect(document.activeElement).toBe(viewCartTrigger);
     });
   });
 
@@ -374,7 +598,6 @@ describe("Phase 3: Product Catalog & Shopping UI", () => {
         );
       });
 
-      // Open Curry Cut
       const configureBtn = screen.getByRole("button", {
         name: /Configure portion and cut options for Curry Cut Chicken \(Skinless\)/i,
       });
@@ -382,26 +605,17 @@ describe("Phase 3: Product Catalog & Shopping UI", () => {
         fireEvent.click(configureBtn);
       });
 
-      // Add to Cart
       const addToCartBtn = screen.getByRole("button", { name: /Add 1 to Cart/i });
       await act(async () => {
         fireEvent.click(addToCartBtn);
       });
 
-      // The Cart Drawer should open
       const cartDrawer = screen.getByRole("dialog", { name: /Shopping Cart/i });
       expect(cartDrawer).toBeDefined();
 
-      // Item should be listed
       expect(within(cartDrawer).getByText("Curry Cut Chicken (Skinless)")).toBeDefined();
-
-      // Local selection tool notice
       expect(within(cartDrawer).getByText(/Local selection tool/i)).toBeDefined();
 
-      // PRICING INTEGRITY:
-      // Products have pricePerUnit: null (unconfirmed).
-      // Price must show "Price to be confirmed" and Subtotal must say "To be confirmed by shop".
-      // Must NOT show ₹0 or fabricate a price.
       expect(within(cartDrawer).getAllByText(/Price to be confirmed/i).length).toBeGreaterThanOrEqual(1);
       expect(within(cartDrawer).getByText(/To be confirmed by shop/i)).toBeDefined();
     });
@@ -415,7 +629,6 @@ describe("Phase 3: Product Catalog & Shopping UI", () => {
         );
       });
 
-      // Open Curry Cut & add to cart
       const configureBtn = screen.getByRole("button", {
         name: /Configure portion and cut options for Curry Cut Chicken \(Skinless\)/i,
       });
@@ -430,7 +643,6 @@ describe("Phase 3: Product Catalog & Shopping UI", () => {
 
       const cartDrawer = screen.getByRole("dialog", { name: /Shopping Cart/i });
 
-      // Click remove trash button
       const removeBtn = within(cartDrawer).getByRole("button", {
         name: /Remove Curry Cut Chicken \(Skinless\) from cart/i,
       });
@@ -438,7 +650,6 @@ describe("Phase 3: Product Catalog & Shopping UI", () => {
         fireEvent.click(removeBtn);
       });
 
-      // Cart should now be empty
       expect(within(cartDrawer).getByText("Your cart is empty")).toBeDefined();
     });
 
@@ -451,7 +662,6 @@ describe("Phase 3: Product Catalog & Shopping UI", () => {
         );
       });
 
-      // Open Curry Cut
       const configureBtn = screen.getByRole("button", {
         name: /Configure portion and cut options for Curry Cut Chicken \(Skinless\)/i,
       });
@@ -466,7 +676,6 @@ describe("Phase 3: Product Catalog & Shopping UI", () => {
 
       const cartDrawer = screen.getByRole("dialog", { name: /Shopping Cart/i });
 
-      // Increase quantity
       const incBtn = within(cartDrawer).getByRole("button", {
         name: /Increase quantity of Curry Cut Chicken/i,
       });
@@ -474,20 +683,17 @@ describe("Phase 3: Product Catalog & Shopping UI", () => {
         fireEvent.click(incBtn);
       });
 
-      // Quantity should be 2 in item stepper and in estimated items count
       expect(within(cartDrawer).getAllByText("2").length).toBe(2);
 
-      // Clear cart
       const clearBtn = within(cartDrawer).getByRole("button", { name: /Clear Cart/i });
       await act(async () => {
         fireEvent.click(clearBtn);
       });
 
-      // Empty cart state
       expect(within(cartDrawer).getByText("Your cart is empty")).toBeDefined();
     });
 
-    it("coordinates shared body-scroll lock and focus restoration across dialog and drawer", async () => {
+    it("coordinates shared body-scroll lock across dialog and drawer", async () => {
       await act(async () => {
         render(
           <CartProvider>
@@ -498,7 +704,6 @@ describe("Phase 3: Product Catalog & Shopping UI", () => {
 
       expect(getBodyScrollLockCount()).toBe(0);
 
-      // Open dialog
       const configureBtn = screen.getByRole("button", {
         name: /Configure portion and cut options for Curry Cut Chicken \(Skinless\)/i,
       });
@@ -508,17 +713,14 @@ describe("Phase 3: Product Catalog & Shopping UI", () => {
         fireEvent.click(configureBtn);
       });
 
-      // Dialog is open: lock count should be 1
       expect(getBodyScrollLockCount()).toBe(1);
       expect(document.body.style.overflow).toBe("hidden");
 
-      // Add to cart: triggers CartDrawer
       const addToCartBtn = screen.getByRole("button", { name: /Add 1 to Cart/i });
       await act(async () => {
         fireEvent.click(addToCartBtn);
       });
 
-      // Wait for dialog's 400ms timer to close itself
       await act(async () => {
         await new Promise((r) => setTimeout(r, 450));
       });
@@ -528,30 +730,30 @@ describe("Phase 3: Product Catalog & Shopping UI", () => {
       expect(getBodyScrollLockCount()).toBe(1);
       expect(document.body.style.overflow).toBe("hidden");
 
-      // Close cart drawer
       const closeCartBtn = screen.getByRole("button", { name: /Close cart/i });
       await act(async () => {
         fireEvent.click(closeCartBtn);
       });
 
-      // All closed: lock count should be 0, overflow restored
       expect(getBodyScrollLockCount()).toBe(0);
       expect(document.body.style.overflow).toBe("");
     });
 
-    it("renders category-specific icon representations in ProductPlaceholderImage", () => {
-      // Eggs
+    it("renders category-specific icon and non-meat representation for eggs in ProductPlaceholderImage", () => {
+      // Eggs: must display "Table Eggs" and NOT "Custom Butcher Cut"
       const { container: eggsContainer } = render(
         <ProductPlaceholderImage categoryId="eggs" productName="Test Eggs" />
       );
       expect(eggsContainer.querySelector("svg")).toBeDefined();
-      expect(screen.getByLabelText(/Test Eggs custom butchery cut representation/i)).toBeDefined();
+      expect(screen.getByText("Table Eggs")).toBeDefined();
+      expect(screen.queryByText("Custom Butcher Cut")).toBeNull();
 
       // Wings
       const { container: wingsContainer } = render(
         <ProductPlaceholderImage categoryId="lollipop-wings" productName="Test Wings" />
       );
       expect(wingsContainer.querySelector("svg")).toBeDefined();
+      expect(screen.getByText("Portioned Cut")).toBeDefined();
 
       // Country Chicken
       const { container: desiContainer } = render(
