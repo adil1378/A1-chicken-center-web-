@@ -47,7 +47,7 @@ export interface Product {
   culinaryUse: string;
   imageSrc: string | null; // null indicates intentional themed illustration placeholder
   unitType: UnitType;
-  defaultWeight: number; // in unitType (e.g. 1.0 for kg, 1 for tray)
+  defaultWeight: number | null; // in unitType (e.g. 1.0 for kg, null for discrete eggs/packs)
   // PRICING INTEGRITY:
   // Model as nullable. A value of null signifies unconfirmed shop price.
   // Never fabricate or hardcode arbitrary prices.

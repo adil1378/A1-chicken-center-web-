@@ -54,7 +54,7 @@ export default function ProductDetailsDialog({
   // Initialize options whenever product opens or changes
   useEffect(() => {
     if (product) {
-      setSelectedWeight(product.defaultWeight);
+      setSelectedWeight(product.defaultWeight ?? (product.unitType === "kg" ? 1.0 : 1));
       setIsWeightValid(true);
       setSelectedPieceSize(
         product.customizations.pieceSizes?.[0] || "Medium (Standard)"

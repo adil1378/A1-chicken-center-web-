@@ -3,8 +3,8 @@
 import React, { useState } from "react";
 import { ShoppingBag, Sparkles, Filter } from "lucide-react";
 import { CategoryId, Product } from "@/types/catalog";
-import { CATEGORIES, PRODUCTS } from "@/data/products";
 import { useCart } from "@/context/CartContext";
+import { useCatalog } from "@/hooks/useCatalog";
 import CategoryNavigation from "./CategoryNavigation";
 import ProductCard from "./ProductCard";
 import ProductDetailsDialog from "./ProductDetailsDialog";
@@ -15,14 +15,15 @@ export default function ProductCatalog() {
   const [activeProduct, setActiveProduct] = useState<Product | null>(null);
 
   const { openCart, totalItemsCount } = useCart();
+  const { products, categories, isLive } = useCatalog();
 
   // Filter products by category
   const filteredProducts =
     selectedCategory === "all"
-      ? PRODUCTS
-      : PRODUCTS.filter((product) => product.categoryId === selectedCategory);
+      ? products
+      : products.filter((product) => product.categoryId === selectedCategory);
 
-  const activeCategoryInfo = CATEGORIES.find((cat) => cat.id === selectedCategory);
+  const activeCategoryInfo = categories.find((cat) => cat.id === selectedCategory);
 
   return (
     <section
@@ -36,10 +37,17 @@ export default function ProductCatalog() {
       <div className="max-w-7xl mx-auto relative z-10 space-y-12">
         {/* Section Header */}
         <div className="text-center max-w-3xl mx-auto space-y-4">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-950/60 border border-brand-800/40 text-brand-500 text-xs font-mono tracking-wider uppercase">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Product Catalog &amp; Custom Cuts</span>
-          </div>
+          {isLive ? (
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-950/60 border border-emerald-800/40 text-emerald-400 text-xs font-mono tracking-wider uppercase">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span>Live Market Rates &amp; Stock</span>
+            </div>
+          ) : (
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-950/60 border border-brand-800/40 text-brand-500 text-xs font-mono tracking-wider uppercase">
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Product Catalog &amp; Custom Cuts</span>
+            </div>
+          )}
 
           <h2
             id="catalog-heading"
@@ -66,7 +74,7 @@ export default function ProductCatalog() {
           </div>
 
           <CategoryNavigation
-            categories={CATEGORIES}
+            categories={categories}
             activeCategoryId={selectedCategory}
             onSelectCategory={(catId) => setSelectedCategory(catId)}
           />

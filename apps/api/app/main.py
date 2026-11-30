@@ -3,6 +3,8 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
 from app.api.v1.health import router as health_router
+from app.api.v1.catalog import router as catalog_router
+from app.api.v1.admin import router as admin_router
 
 
 def create_app() -> FastAPI:
@@ -28,8 +30,16 @@ def create_app() -> FastAPI:
     app.include_router(health_router)
     app.include_router(health_router, prefix="/api/v1")
 
+    # Catalog endpoints: direct /catalog and versioned /api/v1/catalog
+    app.include_router(catalog_router, prefix="/catalog", tags=["Catalog"])
+    app.include_router(catalog_router, prefix="/api/v1/catalog", tags=["Catalog"])
+
+    # Admin endpoints: direct /admin and versioned /api/v1/admin
+    app.include_router(admin_router, prefix="/admin", tags=["Admin"])
+    app.include_router(admin_router, prefix="/api/v1/admin", tags=["Admin"])
+
     @app.get("/")
-    def root():
+    async def root():
         return {
             "message": "Welcome to A1 Chicken Center API",
             "docs": "/docs",

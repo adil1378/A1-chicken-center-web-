@@ -279,7 +279,7 @@ export const PRODUCTS: Product[] = [
     culinaryUse: "Boiled Eggs, Omelettes, Curries, Baking, Everyday Breakfast",
     imageSrc: null, // Intentional themed illustration placeholder
     unitType: "tray",
-    defaultWeight: 1,
+    defaultWeight: null,
     pricePerUnit: null,
     availability: "unconfirmed",
     customizations: {
@@ -299,7 +299,7 @@ export const PRODUCTS: Product[] = [
     culinaryUse: "Breakfast Cooking, Poached Eggs, Scrambles, Baking",
     imageSrc: null, // Intentional themed illustration placeholder
     unitType: "pack",
-    defaultWeight: 1,
+    defaultWeight: null,
     pricePerUnit: null,
     availability: "unconfirmed",
     customizations: {
