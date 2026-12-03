@@ -125,9 +125,10 @@ def main():
             "20261120000003_grants_and_rls.sql",
             "20261120000004_seed_catalog.sql",
             "20261120000005_catalog_view_category_metadata.sql",
+            "20261120000006_revoke_internal_audit_log_execute.sql",
         ]
 
-        print("\n--- 4. Applying All 5 Migrations in Order ---")
+        print(f"\n--- 4. Applying All {len(migration_files)} Migrations in Order ---")
         for mig in migration_files:
             file_path = MIGRATIONS_DIR / mig
             print(f"Applying: {mig} ...", end=" ")
@@ -446,6 +447,101 @@ def main():
         res = run_psql(del_audit_sql)
         assert res.returncode != 0 and "permission denied" in res.stderr
         print("  [PASSED] Authenticated role denied DELETE on admin_audit_logs.")
+
+        # Test 6.10: internal_log_admin_action Direct Execution Lockout (P0 Regression)
+        print("\nTest 6.10: internal_log_admin_action Execute Privilege Lockout (P0 Regression):")
+        fn_sig = "public.internal_log_admin_action(uuid, public.audit_action_enum, character varying, character varying, jsonb)"
+
+        # 1. Inspect effective privileges & proacl in PostgreSQL catalog
+        priv_sql = f"""
+        SELECT
+            pg_catalog.has_function_privilege('anon', '{fn_sig}', 'EXECUTE') AS anon_exec,
+            pg_catalog.has_function_privilege('authenticated', '{fn_sig}', 'EXECUTE') AS auth_exec,
+            pg_catalog.has_function_privilege('service_role', '{fn_sig}', 'EXECUTE') AS service_exec,
+            pg_catalog.has_function_privilege('postgres', '{fn_sig}', 'EXECUTE') AS owner_exec,
+            COALESCE(pg_catalog.array_to_string(proacl, ','), 'NULL_DEFAULT_PUBLIC') AS proacl_str
+        FROM pg_catalog.pg_proc
+        WHERE oid = '{fn_sig}'::regprocedure;
+        """
+        res = run_psql(priv_sql)
+        assert res.returncode == 0, f"Privilege inspection failed: {res.stderr}"
+        priv_row = res.stdout.strip().splitlines()[-2]
+        assert "NULL_DEFAULT_PUBLIC" not in priv_row, f"proacl is still NULL (PUBLIC execute allowed): {priv_row}"
+        assert "postgres=X/postgres" in priv_row, f"Function owner missing explicit execute ACL: {priv_row}"
+        assert ",=X/" not in priv_row and not priv_row.strip().startswith("=X/"), f"PUBLIC execute grant leaked in proacl: {priv_row}"
+        # First 3 boolean privilege columns must all be false ('f'), 4th (owner) true ('t')
+        cols = [c.strip() for c in priv_row.split("|")]
+        assert cols[0] == "f", f"anon still has EXECUTE privilege: {priv_row}"
+        assert cols[1] == "f", f"authenticated still has EXECUTE privilege: {priv_row}"
+        assert cols[2] == "f", f"service_role still has EXECUTE privilege: {priv_row}"
+        assert cols[3] == "t", f"Function owner lost EXECUTE privilege: {priv_row}"
+        print(f"  [PASSED] Effective catalog privileges verified: anon=f, authenticated=f, service_role=f, owner=t, proacl={cols[4]}")
+
+        # 2. Direct execution attempt as anon must fail with permission denied
+        res = run_psql(
+            "SET ROLE anon; SELECT public.internal_log_admin_action(NULL, 'PRICE_UPDATE'::public.audit_action_enum, 'FORGED', 'forged-anon', '{}'::jsonb);"
+        )
+        assert res.returncode != 0 and "permission denied for function internal_log_admin_action" in res.stderr, f"anon executed internal_log_admin_action: {res.stdout} {res.stderr}"
+        print("  [PASSED] anon direct call rejected with permission denied.")
+
+        # 3. Direct execution attempt as authenticated (even with active owner sub) must fail with permission denied
+        res = run_psql(
+            f"SET ROLE authenticated; SET request.jwt.claim.sub = '{owner2_id}'; SELECT public.internal_log_admin_action('{owner2_id}'::uuid, 'PRICE_UPDATE'::public.audit_action_enum, 'FORGED', 'forged-auth', '{{}}'::jsonb);"
+        )
+        assert res.returncode != 0 and "permission denied for function internal_log_admin_action" in res.stderr, f"authenticated executed internal_log_admin_action: {res.stdout} {res.stderr}"
+        print("  [PASSED] authenticated direct call rejected with permission denied.")
+
+        # 4. Direct execution attempt as service_role must fail with permission denied
+        res = run_psql(
+            "SET ROLE service_role; SELECT public.internal_log_admin_action(NULL, 'STAFF_ROLE_CHANGE'::public.audit_action_enum, 'FORGED', 'forged-service', '{}'::jsonb);"
+        )
+        assert res.returncode != 0 and "permission denied for function internal_log_admin_action" in res.stderr, f"service_role executed internal_log_admin_action: {res.stdout} {res.stderr}"
+        print("  [PASSED] service_role direct call rejected with permission denied.")
+
+        # 5. Verify zero forged records were inserted
+        res = run_psql("SELECT COUNT(*) FROM public.admin_audit_logs WHERE resource_type = 'FORGED';")
+        forged_count = int(res.stdout.strip().split("\n")[-2].strip())
+        assert forged_count == 0, f"Forged audit rows detected: {forged_count}"
+        print("  [PASSED] Zero forged audit entries exist in admin_audit_logs.")
+
+        # 6. Verify legitimate authorized SECURITY DEFINER RPCs executed as authenticated still log audit rows
+        res = run_psql("SELECT COUNT(*) FROM public.admin_audit_logs;")
+        before_audit_count = int(res.stdout.strip().split("\n")[-2].strip())
+
+        # Staff price update via authenticated role
+        res = run_psql(
+            f"SET ROLE authenticated; SET request.jwt.claim.sub = '{staff_id}'; SELECT public.publish_intraday_price('curry-cut-skinless', 'kg', 255.00, 'INR', 'P0 regression price audit');"
+        )
+        assert res.returncode == 0, f"Authenticated staff publish_intraday_price failed: {res.stderr}"
+
+        # Owner analytics query via authenticated role
+        res = run_psql(
+            f"SET ROLE authenticated; SET request.jwt.claim.sub = '{owner2_id}'; SELECT public.get_owner_financial_analytics('2026-01-01', '2026-01-31');"
+        )
+        assert res.returncode == 0, f"Authenticated owner get_owner_financial_analytics failed: {res.stderr}"
+
+        # Ordinary customer via authenticated role still denied by RPC authorization check
+        res = run_psql(
+            f"SET ROLE authenticated; SET request.jwt.claim.sub = '{customer_id}'; SELECT public.publish_intraday_price('curry-cut-skinless', 'kg', 255.00);"
+        )
+        assert res.returncode != 0 and "Unauthorized" in res.stderr, f"Customer unexpectedly permitted in RPC: {res.stderr}"
+
+        res = run_psql("SELECT COUNT(*) FROM public.admin_audit_logs;")
+        after_audit_count = int(res.stdout.strip().split("\n")[-2].strip())
+        assert after_audit_count == before_audit_count + 2, (
+            f"Expected 2 new audit records from authorized RPCs, got {after_audit_count - before_audit_count}"
+        )
+        print("  [PASSED] Authorized SECURITY DEFINER RPCs as authenticated role created expected audit log records (+2), customer denied.")
+
+        # 7. Idempotency check: re-applying migration 000006 leaves identical consistent ACLs
+        mig6_path = MIGRATIONS_DIR / "20261120000006_revoke_internal_audit_log_execute.sql"
+        res = run_psql_file(mig6_path)
+        assert res.returncode == 0, f"Idempotent re-application of migration 000006 failed: {res.stderr}"
+        res = run_psql(priv_sql)
+        assert res.returncode == 0
+        reapplied_row = res.stdout.strip().splitlines()[-2]
+        assert reapplied_row == priv_row, f"Permissions drifted after re-running migration 000006: {reapplied_row} != {priv_row}"
+        print("  [PASSED] Re-running migration 000006 is idempotent with identical effective permissions.")
 
         print("\n===========================================================")
         print(" ALL LOCAL POSTGRESQL MIGRATIONS AND SECURITY TESTS PASSED! ")

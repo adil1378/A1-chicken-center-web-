@@ -172,3 +172,16 @@ def test_seed_catalog_exact_counts_and_unconfirmed_pricing(migration_files):
     # Verify initial pricing has NULL price_per_unit and recorded_by_type = 'system'
     assert "'system'::public.audit_actor_type_enum, NULL" in seed
     assert "NULL, 'INR'" in seed
+
+
+def test_internal_audit_log_execute_revoked_in_migration_000006():
+    """Verify corrective migration 000006 explicitly revokes EXECUTE on internal_log_admin_action."""
+    mig6_path = MIGRATIONS_DIR / "20261120000006_revoke_internal_audit_log_execute.sql"
+    assert mig6_path.exists(), "Corrective migration 20261120000006_revoke_internal_audit_log_execute.sql is missing"
+    content = mig6_path.read_text(encoding="utf-8")
+
+    # Normalize whitespace for assertion
+    normalized = " ".join(content.split())
+    assert "REVOKE ALL ON FUNCTION public.internal_log_admin_action(" in normalized
+    assert "FROM PUBLIC, anon, authenticated, service_role;" in normalized
+    assert "GRANT EXECUTE ON FUNCTION public.internal_log_admin_action" not in normalized
