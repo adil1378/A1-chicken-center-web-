@@ -12,7 +12,7 @@ import jwt
 from fastapi import HTTPException
 from pydantic import ValidationError
 
-from app.core.config import settings
+from app.core.config import PLACEHOLDER_PUBLISHABLE_KEY, Settings, settings
 from app.core.security import verify_jwt_token, require_admin_role, set_admin_profile_resolver
 from app.core.database import (
     check_database_health_sync,
@@ -20,6 +20,7 @@ from app.core.database import (
     create_secret_admin_client,
     create_user_scoped_client,
     create_public_client,
+    is_database_configured,
 )
 from app.models.schemas.catalog import (
     CategoryResponse,
@@ -285,6 +286,86 @@ def test_health_check_liveness_vs_readiness():
     finally:
         settings.ENV = original_env
         settings.SUPABASE_URL = original_url
+
+
+def test_public_key_prefers_valid_publishable_key_over_anon(monkeypatch):
+    """Valid SUPABASE_PUBLISHABLE_KEY takes priority over SUPABASE_ANON_KEY and secret key."""
+    cfg = Settings(
+        SUPABASE_URL="https://live-store.supabase.co",
+        SUPABASE_PUBLISHABLE_KEY="sb_publishable_live_key_123",
+        SUPABASE_ANON_KEY="eyJ_legacy_anon_key_456",
+        SUPABASE_SECRET_KEY="sb_secret_never_expose",
+    )
+    assert cfg.publishable_key == "sb_publishable_live_key_123"
+    assert cfg.is_publishable_key_configured is True
+    assert cfg.is_database_configured is True
+
+    monkeypatch.setattr(settings, "SUPABASE_PUBLISHABLE_KEY", "sb_publishable_live_key_123")
+    monkeypatch.setattr(settings, "SUPABASE_ANON_KEY", "eyJ_legacy_anon_key_456")
+    monkeypatch.setattr(settings, "SUPABASE_SECRET_KEY", "sb_secret_never_expose")
+    assert get_base_supabase_headers()["apikey"] == "sb_publishable_live_key_123"
+    assert get_base_supabase_headers()["apikey"] != "sb_secret_never_expose"
+
+
+def test_public_key_uses_anon_key_when_only_anon_configured(monkeypatch):
+    """When only SUPABASE_ANON_KEY is configured (publishable key None/empty), anon key is used."""
+    cfg = Settings(
+        SUPABASE_URL="https://live-store.supabase.co",
+        SUPABASE_PUBLISHABLE_KEY=None,
+        SUPABASE_ANON_KEY="eyJ_only_anon_key_789",
+        SUPABASE_SECRET_KEY="sb_secret_never_expose",
+    )
+    assert cfg.publishable_key == "eyJ_only_anon_key_789"
+    assert cfg.is_publishable_key_configured is True
+    assert cfg.is_database_configured is True
+
+    monkeypatch.setattr(settings, "SUPABASE_PUBLISHABLE_KEY", None)
+    monkeypatch.setattr(settings, "SUPABASE_ANON_KEY", "eyJ_only_anon_key_789")
+    assert get_base_supabase_headers()["apikey"] == "eyJ_only_anon_key_789"
+    assert create_public_client().headers["apikey"] == "eyJ_only_anon_key_789"
+    assert create_user_scoped_client("user-jwt").headers["apikey"] == "eyJ_only_anon_key_789"
+
+
+def test_public_key_falls_back_to_anon_when_publishable_is_placeholder(monkeypatch):
+    """Placeholder SUPABASE_PUBLISHABLE_KEY falls back to valid SUPABASE_ANON_KEY."""
+    cfg = Settings(
+        SUPABASE_URL="https://live-store.supabase.co",
+        SUPABASE_PUBLISHABLE_KEY=PLACEHOLDER_PUBLISHABLE_KEY,
+        SUPABASE_ANON_KEY="eyJ_valid_anon_fallback",
+        SUPABASE_SECRET_KEY="sb_secret_never_expose",
+    )
+    assert cfg.publishable_key == "eyJ_valid_anon_fallback"
+    assert cfg.is_publishable_key_configured is True
+    assert cfg.is_database_configured is True
+
+    monkeypatch.setattr(settings, "SUPABASE_PUBLISHABLE_KEY", PLACEHOLDER_PUBLISHABLE_KEY)
+    monkeypatch.setattr(settings, "SUPABASE_ANON_KEY", "eyJ_valid_anon_fallback")
+    assert get_base_supabase_headers()["apikey"] == "eyJ_valid_anon_fallback"
+
+
+def test_public_key_unconfigured_retains_placeholder_and_does_not_claim_configured(monkeypatch):
+    """When neither public key is configured, retain placeholder and report database unconfigured."""
+    cfg = Settings(
+        SUPABASE_URL="https://live-store.supabase.co",
+        SUPABASE_PUBLISHABLE_KEY=PLACEHOLDER_PUBLISHABLE_KEY,
+        SUPABASE_ANON_KEY="your-supabase-anon-key-placeholder",
+        SUPABASE_SECRET_KEY="sb_secret_never_expose",
+    )
+    assert cfg.publishable_key == PLACEHOLDER_PUBLISHABLE_KEY
+    assert cfg.publishable_key != "sb_secret_never_expose"
+    assert cfg.is_publishable_key_configured is False
+    assert cfg.is_database_configured is False
+
+    monkeypatch.setattr(settings, "SUPABASE_URL", "https://live-store.supabase.co")
+    monkeypatch.setattr(settings, "SUPABASE_PUBLISHABLE_KEY", PLACEHOLDER_PUBLISHABLE_KEY)
+    monkeypatch.setattr(settings, "SUPABASE_ANON_KEY", None)
+    monkeypatch.setattr(settings, "SUPABASE_SECRET_KEY", "sb_secret_never_expose")
+
+    assert settings.publishable_key == PLACEHOLDER_PUBLISHABLE_KEY
+    assert is_database_configured() is False
+    health_report = check_database_health_sync()
+    assert health_report["status"] == "unconfigured"
+    assert "placeholder" in health_report["message"].lower()
 
 
 # ==============================================================================

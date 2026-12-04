@@ -27,7 +27,7 @@ async def get_health(response: Response = None) -> HealthResponse:
     # Determine readiness:
     # In production, database must be connected.
     # In non-production, placeholder unconfigured status is tolerated for local dev.
-    is_configured = settings.SUPABASE_URL != "https://your-project.supabase.co"
+    is_configured = settings.is_database_configured
     if is_configured:
         is_ready = db_status.get("status") == "connected"
     else:

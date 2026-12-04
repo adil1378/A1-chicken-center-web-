@@ -2,6 +2,25 @@ from typing import List, Optional, Union
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+PLACEHOLDER_SUPABASE_URL = "https://your-project.supabase.co"
+PLACEHOLDER_PUBLISHABLE_KEY = "sb_publishable_placeholder_key"
+PLACEHOLDER_ANON_KEY = "your-supabase-anon-key-placeholder"
+_PLACEHOLDER_PUBLIC_KEYS = frozenset({
+    "",
+    PLACEHOLDER_PUBLISHABLE_KEY,
+    PLACEHOLDER_ANON_KEY,
+    "sb_publishable_placeholder",
+})
+
+
+def _normalize_valid_public_key(value: Optional[str]) -> Optional[str]:
+    if value is None:
+        return None
+    stripped = value.strip()
+    if not stripped or stripped in _PLACEHOLDER_PUBLIC_KEYS:
+        return None
+    return stripped
+
 
 class Settings(BaseSettings):
     PROJECT_NAME: str = "A1 Chicken Center API"
@@ -15,8 +34,8 @@ class Settings(BaseSettings):
     CORS_ORIGINS: Union[List[str], str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
 
     # Supabase Configuration
-    SUPABASE_URL: str = "https://your-project.supabase.co"
-    SUPABASE_PUBLISHABLE_KEY: str = "sb_publishable_placeholder_key"
+    SUPABASE_URL: str = PLACEHOLDER_SUPABASE_URL
+    SUPABASE_PUBLISHABLE_KEY: Optional[str] = PLACEHOLDER_PUBLISHABLE_KEY
     SUPABASE_ANON_KEY: Optional[str] = None  # Backward-compatible fallback
     SUPABASE_SECRET_KEY: Optional[str] = None
     SUPABASE_JWT_SECRET: Optional[str] = None
@@ -31,7 +50,29 @@ class Settings(BaseSettings):
     @property
     def publishable_key(self) -> str:
         """Modern publishable key with backward-compatible anon key fallback."""
-        return self.SUPABASE_PUBLISHABLE_KEY or self.SUPABASE_ANON_KEY or "sb_publishable_placeholder_key"
+        valid_publishable = _normalize_valid_public_key(self.SUPABASE_PUBLISHABLE_KEY)
+        if valid_publishable:
+            return valid_publishable
+
+        valid_anon = _normalize_valid_public_key(self.SUPABASE_ANON_KEY)
+        if valid_anon:
+            return valid_anon
+
+        return PLACEHOLDER_PUBLISHABLE_KEY
+
+    @property
+    def is_publishable_key_configured(self) -> bool:
+        """True only when a non-placeholder publishable or anon key is configured."""
+        return (
+            _normalize_valid_public_key(self.SUPABASE_PUBLISHABLE_KEY) is not None
+            or _normalize_valid_public_key(self.SUPABASE_ANON_KEY) is not None
+        )
+
+    @property
+    def is_database_configured(self) -> bool:
+        """True only when both Supabase URL and a non-placeholder public key are configured."""
+        url = (self.SUPABASE_URL or "").strip()
+        return bool(url) and url != PLACEHOLDER_SUPABASE_URL and self.is_publishable_key_configured
 
     @field_validator("CORS_ORIGINS", mode="before")
     @classmethod

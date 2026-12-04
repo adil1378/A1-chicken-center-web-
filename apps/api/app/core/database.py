@@ -5,7 +5,7 @@ and validates database connectivity status.
 """
 from typing import Dict, Optional
 import httpx
-from app.core.config import settings
+from app.core.config import PLACEHOLDER_SUPABASE_URL, settings
 
 
 def get_base_supabase_headers(extra_headers: Optional[Dict[str, str]] = None) -> Dict[str, str]:
@@ -71,12 +71,23 @@ def create_public_client() -> httpx.AsyncClient:
 create_public_anon_client = create_public_client
 
 
+def is_database_configured() -> bool:
+    """True only when both Supabase URL and a non-placeholder public key are configured."""
+    return settings.is_database_configured
+
+
 def check_database_health_sync() -> Dict[str, str]:
     """Synchronous health check probe for fast local status evaluation."""
-    if settings.SUPABASE_URL == "https://your-project.supabase.co":
+    url = (settings.SUPABASE_URL or "").strip()
+    if not url or url == PLACEHOLDER_SUPABASE_URL:
         return {
             "status": "unconfigured",
             "message": "Supabase project URL is set to placeholder.",
+        }
+    if not settings.is_publishable_key_configured:
+        return {
+            "status": "unconfigured",
+            "message": "Supabase public API key is unconfigured or set to placeholder.",
         }
 
     try:
