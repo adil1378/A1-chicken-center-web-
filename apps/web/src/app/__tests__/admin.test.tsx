@@ -1153,13 +1153,20 @@ describe("Phase 4, Step 4.5: Admin Dashboard UI Comprehensive Test Suite", () =>
       expect(screen.getByText(/Server Audit Note:/i)).toBeDefined();
     });
 
-    it("formats month-to-date window using local calendar date in IST (UTC+05:30) at midnight on the 1st", async () => {
+    it("formats Asia/Kolkata month-to-date window even when browser/process timezone is UTC", async () => {
       const prevTz = process.env.TZ;
-      process.env.TZ = "Asia/Kolkata";
-      // 2026-12-01 00:00:00 IST == 2026-11-30T18:30:00.000Z (UTC date is still Nov 30)
+      process.env.TZ = "UTC";
+      // 2026-11-30T18:30:00.000Z == 2026-12-01 00:00:00 Asia/Kolkata (still Nov 30 in UTC)
       const istMidnightDec1 = new Date("2026-11-30T18:30:00.000Z");
+      const justBeforeIstMidnight = new Date("2026-11-30T18:29:59.000Z");
 
       try {
+        expect(formatLocalCalendarDate(justBeforeIstMidnight)).toBe("2026-11-30");
+        expect(getLocalMonthToDateRange(justBeforeIstMidnight)).toEqual({
+          startDate: "2026-11-01",
+          endDate: "2026-11-30",
+        });
+
         expect(formatLocalCalendarDate(istMidnightDec1)).toBe("2026-12-01");
         expect(getLocalMonthToDateRange(istMidnightDec1)).toEqual({
           startDate: "2026-12-01",
@@ -1193,9 +1200,9 @@ describe("Phase 4, Step 4.5: Admin Dashboard UI Comprehensive Test Suite", () =>
       }
     });
 
-    it("uses local calendar date window on Overview at IST midnight on the 1st of a month", async () => {
+    it("uses Asia/Kolkata month-to-date window on Overview even when process timezone is UTC", async () => {
       const prevTz = process.env.TZ;
-      process.env.TZ = "Asia/Kolkata";
+      process.env.TZ = "UTC";
       const istMidnightDec1 = new Date("2026-11-30T18:30:00.000Z");
 
       try {

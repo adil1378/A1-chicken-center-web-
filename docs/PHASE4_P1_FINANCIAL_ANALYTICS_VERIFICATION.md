@@ -32,9 +32,9 @@ Inspection across all 4 layers (`supabase/migrations/20261120000002_views_and_fu
    - Changed `gross_sales_revenue_inr`, `cost_of_goods_sold_inr`, `gross_profit_inr`, and `net_profit_inr` from `Field(None, ...)` to `Field(..., ...)`.
    - Missing any of those 4 keys now fails Pydantic validation (`ValidationError`), while explicit `null` (`None`) values remain valid.
    - Added individual missing-key assertions in `apps/api/tests/test_p1_financial_analytics_contract.py`.
-2. **Local Calendar Date Correctness (`apps/web/src/utils/localDate.ts`, `analytics/page.tsx`, `admin/page.tsx`):**
-   - Replaced `.toISOString().split("T")[0]` UTC formatting (which shifted e.g. `2026-12-01 00:00 IST` back to `2026-11-30`) with `formatLocalCalendarDate` and `getLocalMonthToDateRange`.
-   - Added deterministic IST (`Asia/Kolkata`, UTC+05:30) midnight 1st-of-month regression tests in `apps/web/src/app/__tests__/admin.test.tsx`.
+2. **Shop Business Timezone Date Correctness (`apps/web/src/utils/localDate.ts`, `analytics/page.tsx`, `admin/page.tsx`):**
+   - Replaced browser-timezone `.getFullYear()` / `.getMonth()` / `.getDate()` and `.toISOString()` logic with `Intl.DateTimeFormat(..., { timeZone: "Asia/Kolkata" }).formatToParts(...)` so all reporting windows consistently resolve in the shop's `Asia/Kolkata` business timezone regardless of administrator browser/OS timezone.
+   - Added deterministic `TZ=UTC` regression tests in `apps/web/src/app/__tests__/admin.test.tsx` proving `2026-11-30T18:30:00.000Z` resolves to `2026-12-01` (both `startDate` and `endDate`) on both `FinancialAnalyticsPage` and `AdminDashboardPage` when the host/browser process timezone is `UTC`.
 3. **Unavailable-Data Badge Condition (`apps/web/src/app/admin/page.tsx`):**
    - Fixed `badgeVariant` from `financialData?.netProfitInr !== null ? "success" : "warning"` (where `undefined !== null` evaluated `true`) to `financialData != null && financialData.netProfitInr != null ? "success" : "warning"`.
    - Added regression tests in `admin.test.tsx` confirming `Pending` and `insufficient data` badges render warning (`bg-amber-50`), never success (`bg-emerald-50`).
@@ -56,7 +56,10 @@ Inspection across all 4 layers (`supabase/migrations/20261120000002_views_and_fu
    - Result: Exit `0` — **73 passed in 2.08s** (`test_p1_financial_analytics_contract.py` covers explicit nulls, individual missing-key rejections, negative/NaN/Inf/boolean rejection, inverted windows, SQL parity, and HTTP `502`).
 2. **Local PostgreSQL 18.4 Migration & RPC Verification (`verify_postgres_migrations.py`):**
    - Run on commit `f257877` (no SQL or DB harness files modified in this follow-up): Exit `0`, Duration `16s`, all migrations `000001`–`000006` and Tests `6.0`–`6.11` passed.
-3. **Frontend Typecheck, ESLint & Full Vitest Suite (Mocked JSDOM):**
+3. **Frontend Targeted UTC-Host Date Tests (`admin.test.tsx`):**
+   - Command: `$env:TZ="UTC"; npm --prefix apps/web test -- --run src/app/__tests__/admin.test.tsx`
+   - Result: Exit `0` — **1 test file passed, 30 passed** in `3.19s` (`Start at 09:23:43` UTC).
+4. **Frontend Typecheck, ESLint & Full Vitest Suite (Mocked JSDOM):**
    - Commands: `npx --prefix apps/web tsc --project apps/web/tsconfig.json --noEmit; npm --prefix apps/web run lint; npm --prefix apps/web test -- --run`
-   - Result: Exit `0` — `tsc --noEmit` 0 errors, `next lint` `✔ No ESLint warnings or errors`, Vitest **6 test files passed (6), 81 passed (81)** (includes 30 tests in `admin.test.tsx`, with IST midnight tests verified under both local and `TZ=UTC` process startup).
-4. **Untested Scope:** Hosted Supabase / PostgREST gateway integration was not run against live cloud credentials.
+   - Result: Exit `0` (Duration: `27s`) — `tsc --noEmit` 0 errors, `next lint` `✔ No ESLint warnings or errors`, Vitest **6 test files passed (6), 81 passed (81)** in `14.43s`.
+5. **Untested Scope:** Hosted Supabase / PostgREST gateway integration was not run against live cloud credentials.
