@@ -15,13 +15,20 @@ export interface AdminProfile {
   updatedAt: string;
 }
 
+export interface AdminSessionProfile {
+  id: string;
+  email?: string | null;
+  role: AdminRole;
+  fullName: string;
+  isActive: boolean;
+}
+
 export interface AuthUser {
   id: string;
   email: string;
   role: AdminRole;
   fullName: string;
   isActive: boolean;
-  token: string;
 }
 
 // --- 1. Products & Categories ---

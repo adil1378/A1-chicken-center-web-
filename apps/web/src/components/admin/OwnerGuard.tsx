@@ -2,7 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
-import { ArrowLeft, Lock, ShieldAlert } from "lucide-react";
+import { ArrowLeft, ShieldAlert } from "lucide-react";
 import { useAdminAuth } from "@/context/AdminAuthContext";
 
 interface OwnerGuardProps {
@@ -11,7 +11,7 @@ interface OwnerGuardProps {
 }
 
 export function OwnerGuard({ children, featureTitle = "This feature" }: OwnerGuardProps) {
-  const { role, switchDemoRole } = useAdminAuth();
+  const { role } = useAdminAuth();
 
   if (role !== "owner") {
     return (
@@ -26,21 +26,14 @@ export function OwnerGuard({ children, featureTitle = "This feature" }: OwnerGua
           {featureTitle} is restricted strictly to verified Store Owners. Operations Staff accounts cannot access commercial management, catalog modification, staff accounts, or procurement records.
         </p>
 
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+        <div className="flex items-center justify-center">
           <Link
             href="/admin"
-            className="w-full sm:w-auto inline-flex items-center justify-center space-x-2 px-4 py-2 border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-semibold transition-colors"
+            className="inline-flex items-center justify-center space-x-2 px-4 py-2 border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-semibold transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Return to Overview</span>
           </Link>
-          <button
-            onClick={() => switchDemoRole("owner")}
-            className="w-full sm:w-auto inline-flex items-center justify-center space-x-2 px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-lg text-xs font-semibold shadow-xs transition-colors"
-          >
-            <Lock className="w-3.5 h-3.5" />
-            <span>Switch to Owner Session (Demo)</span>
-          </button>
         </div>
       </div>
     );

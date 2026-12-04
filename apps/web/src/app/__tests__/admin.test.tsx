@@ -1,8 +1,8 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { AdminAuthProvider, DEMO_OWNER, DEMO_STAFF } from "@/context/AdminAuthContext";
-import { adminApi } from "@/services/adminApi";
+import { AdminAuthProvider, useAdminAuth } from "@/context/AdminAuthContext";
+import { adminApi, ApiError } from "@/services/adminApi";
 import { AdminLayoutClient } from "@/components/admin/AdminLayoutClient";
 import { AdminSidebar } from "@/components/admin/AdminSidebar";
 import { AdminHeader } from "@/components/admin/AdminHeader";
@@ -48,6 +48,58 @@ vi.mock("next/navigation", () => ({
     back: vi.fn(),
   }),
 }));
+
+// Controlled test session harness replacing removed demo auth
+let activeMockSessionRole: "owner" | "staff" | "inactive" | "none" = "owner";
+const mockSupabaseSignOut = vi.fn().mockResolvedValue({ error: null });
+const mockSupabaseSignIn = vi.fn();
+
+const TEST_TOKENS = {
+  owner: "real-supabase-owner-jwt-fixture",
+  staff: "real-supabase-staff-jwt-fixture",
+  inactive: "real-supabase-inactive-jwt-fixture",
+};
+
+vi.mock("@/lib/supabaseClient", () => ({
+  isSupabaseConfigured: () => true,
+  getSupabaseBrowserClient: () => ({
+    auth: {
+      getSession: vi.fn(async () => {
+        if (activeMockSessionRole === "none") {
+          return { data: { session: null }, error: null };
+        }
+        return {
+          data: {
+            session: {
+              access_token: TEST_TOKENS[activeMockSessionRole],
+              user: { email: `${activeMockSessionRole}@a1chickencenter.in` },
+            },
+          },
+          error: null,
+        };
+      }),
+      onAuthStateChange: vi.fn(() => ({
+        data: { subscription: { unsubscribe: vi.fn() } },
+      })),
+      signInWithPassword: mockSupabaseSignIn,
+      signOut: mockSupabaseSignOut,
+    },
+  }),
+}));
+
+function AuthenticatedTestGate({ children }: { children: React.ReactNode }) {
+  const { isLoading, isAuthenticated } = useAdminAuth();
+  if (isLoading || !isAuthenticated) return null;
+  return <>{children}</>;
+}
+
+function renderAuthenticatedPage(ui: React.ReactNode) {
+  return render(
+    <AdminAuthProvider>
+      <AuthenticatedTestGate>{ui}</AuthenticatedTestGate>
+    </AdminAuthProvider>
+  );
+}
 
 // Mock Data Fixtures
 const MOCK_CATEGORIES: AdminCategory[] = [
@@ -237,6 +289,29 @@ describe("Phase 4, Step 4.5: Admin Dashboard UI Comprehensive Test Suite", () =>
   beforeEach(() => {
     localStorage.clear();
     vi.clearAllMocks();
+    activeMockSessionRole = "owner";
+
+    vi.spyOn(adminApi, "getCurrentAdminSession").mockImplementation(async (tok) => {
+      if (tok === TEST_TOKENS.owner) {
+        return {
+          id: "11111111-1111-1111-1111-111111111111",
+          email: "owner@a1chickencenter.in",
+          role: "owner",
+          fullName: "Aadil Qureshi (Store Owner)",
+          isActive: true,
+        };
+      }
+      if (tok === TEST_TOKENS.staff) {
+        return {
+          id: "22222222-2222-2222-2222-222222222222",
+          email: "butcher@a1chickencenter.in",
+          role: "staff",
+          fullName: "Asif Bhai (Operations Staff)",
+          isActive: true,
+        };
+      }
+      throw new ApiError("Admin account is inactive or deactivated.", 403);
+    });
 
     // Wire authoritative API mocks
     vi.spyOn(adminApi, "getOperationalReport").mockResolvedValue(MOCK_OPERATIONAL_REPORT);
@@ -363,8 +438,8 @@ describe("Phase 4, Step 4.5: Admin Dashboard UI Comprehensive Test Suite", () =>
       expect(onRetry).toHaveBeenCalledTimes(1);
     });
 
-    it("OwnerGuard permits rendering for owner role", () => {
-      localStorage.setItem("a1_admin_auth_session", JSON.stringify(DEMO_OWNER));
+    it("OwnerGuard permits rendering for owner role", async () => {
+      activeMockSessionRole = "owner";
       render(
         <AdminAuthProvider>
           <OwnerGuard featureTitle="Financial Reports">
@@ -372,12 +447,14 @@ describe("Phase 4, Step 4.5: Admin Dashboard UI Comprehensive Test Suite", () =>
           </OwnerGuard>
         </AdminAuthProvider>
       );
-      expect(screen.getByTestId("protected-content")).toBeDefined();
+      await waitFor(() => {
+        expect(screen.getByTestId("protected-content")).toBeDefined();
+      });
       expect(screen.queryByText("Store Owner Privilege Required")).toBeNull();
     });
 
-    it("OwnerGuard blocks rendering and displays access denied for staff role", () => {
-      localStorage.setItem("a1_admin_auth_session", JSON.stringify(DEMO_STAFF));
+    it("OwnerGuard blocks rendering and displays access denied for staff role without demo switch", async () => {
+      activeMockSessionRole = "staff";
       render(
         <AdminAuthProvider>
           <OwnerGuard featureTitle="Financial Reports">
@@ -385,10 +462,12 @@ describe("Phase 4, Step 4.5: Admin Dashboard UI Comprehensive Test Suite", () =>
           </OwnerGuard>
         </AdminAuthProvider>
       );
+      await waitFor(() => {
+        expect(screen.getByText("Store Owner Privilege Required")).toBeDefined();
+      });
       expect(screen.queryByTestId("protected-content")).toBeNull();
-      expect(screen.getByText("Store Owner Privilege Required")).toBeDefined();
       expect(screen.getByText("Return to Overview")).toBeDefined();
-      expect(screen.getByText("Switch to Owner Session (Demo)")).toBeDefined();
+      expect(screen.queryByText(/Switch to Owner Session/i)).toBeNull();
     });
   });
 
@@ -396,8 +475,8 @@ describe("Phase 4, Step 4.5: Admin Dashboard UI Comprehensive Test Suite", () =>
   // 2. Admin Layout, Navigation & Role Segregation
   // =========================================================================
   describe("2. Admin Layout, Navigation & Role Segregation", () => {
-    it("renders unauthenticated access gate when user session is missing or inactive", () => {
-      localStorage.setItem("a1_admin_auth_session", JSON.stringify({ ...DEMO_STAFF, isActive: false }));
+    it("renders real login form when user session is missing or inactive (no demo bypass)", async () => {
+      activeMockSessionRole = "inactive";
       render(
         <AdminAuthProvider>
           <AdminLayoutClient>
@@ -405,43 +484,57 @@ describe("Phase 4, Step 4.5: Admin Dashboard UI Comprehensive Test Suite", () =>
           </AdminLayoutClient>
         </AdminAuthProvider>
       );
-      expect(screen.getByText("Administrative Access Required")).toBeDefined();
-      expect(screen.getByText("Enter as Store Owner")).toBeDefined();
-      expect(screen.getByText("Enter as Operations Staff")).toBeDefined();
+      await waitFor(() => {
+        expect(screen.getByText("Administrative Sign In")).toBeDefined();
+      });
+      expect(screen.getByLabelText("Email Address")).toBeDefined();
+      expect(screen.getByLabelText("Password")).toBeDefined();
+      expect(screen.getByRole("button", { name: "Sign In" })).toBeDefined();
+      expect(screen.queryByText("Enter as Store Owner")).toBeNull();
+      expect(screen.queryByText("Enter as Operations Staff")).toBeNull();
+      expect(screen.queryByText("Admin Dashboard Body")).toBeNull();
     });
 
-    it("renders sidebar with Staff permitted views only when role is staff", () => {
-      localStorage.setItem("a1_admin_auth_session", JSON.stringify(DEMO_STAFF));
+    it("renders sidebar with Staff permitted views only when role is staff", async () => {
+      activeMockSessionRole = "staff";
       render(
         <AdminAuthProvider>
           <AdminSidebar />
         </AdminAuthProvider>
       );
 
+      await waitFor(() => {
+        expect(screen.getByText("Overview")).toBeDefined();
+      });
+
       // Staff-permitted links should exist
-      expect(screen.getByText("Overview")).toBeDefined();
       expect(screen.getByText("Pricing")).toBeDefined();
       expect(screen.getByText("Availability")).toBeDefined();
       expect(screen.getByText("Price History")).toBeDefined();
       expect(screen.getByText("Availability History")).toBeDefined();
       expect(screen.getByText("Operational Reports")).toBeDefined();
 
-      // Owner-only links MUST NOT exist for staff
+      // Owner-only links and Role Simulator MUST NOT exist for staff
       expect(screen.queryByText("Products")).toBeNull();
       expect(screen.queryByText("Categories")).toBeNull();
       expect(screen.queryByText("Procurement")).toBeNull();
       expect(screen.queryByText("Expenses")).toBeNull();
       expect(screen.queryByText("Staff Management")).toBeNull();
       expect(screen.queryByText("Financial Analytics")).toBeNull();
+      expect(screen.queryByText(/Role Simulator/i)).toBeNull();
     });
 
-    it("renders sidebar with ALL 12 views when role is owner", () => {
-      localStorage.setItem("a1_admin_auth_session", JSON.stringify(DEMO_OWNER));
+    it("renders sidebar with ALL 12 views when role is owner", async () => {
+      activeMockSessionRole = "owner";
       render(
         <AdminAuthProvider>
           <AdminSidebar />
         </AdminAuthProvider>
       );
+
+      await waitFor(() => {
+        expect(screen.getByText("Products")).toBeDefined();
+      });
 
       // Both operational and owner views should exist
       expect(screen.getByText("Overview")).toBeDefined();
@@ -450,7 +543,6 @@ describe("Phase 4, Step 4.5: Admin Dashboard UI Comprehensive Test Suite", () =>
       expect(screen.getByText("Price History")).toBeDefined();
       expect(screen.getByText("Availability History")).toBeDefined();
       expect(screen.getByText("Operational Reports")).toBeDefined();
-      expect(screen.getByText("Products")).toBeDefined();
       expect(screen.getByText("Categories")).toBeDefined();
       expect(screen.getByText("Procurement")).toBeDefined();
       expect(screen.getByText("Expenses")).toBeDefined();
@@ -458,36 +550,39 @@ describe("Phase 4, Step 4.5: Admin Dashboard UI Comprehensive Test Suite", () =>
       expect(screen.getByText("Financial Analytics")).toBeDefined();
     });
 
-    it("renders AdminHeader with brand identity, user role badge, and profile info", () => {
-      localStorage.setItem("a1_admin_auth_session", JSON.stringify(DEMO_OWNER));
+    it("renders AdminHeader with brand identity, user role badge, and profile info", async () => {
+      activeMockSessionRole = "owner";
       render(
         <AdminAuthProvider>
           <AdminHeader onMenuToggle={vi.fn()} isMobileMenuOpen={false} />
         </AdminAuthProvider>
       );
 
+      await waitFor(() => {
+        expect(screen.getByText("Aadil Qureshi (Store Owner)")).toBeDefined();
+      });
       expect(screen.getByText("A1 CHICKEN CENTER")).toBeDefined();
-      expect(screen.getByText("Aadil Qureshi (Store Owner)")).toBeDefined();
       expect(screen.getAllByText(/owner/i).length).toBeGreaterThan(0);
     });
 
-    it("allows switching demo roles interactively in sidebar", async () => {
-      localStorage.setItem("a1_admin_auth_session", JSON.stringify(DEMO_OWNER));
+    it("signs out cleanly via Supabase auth and removes demo role simulator from sidebar", async () => {
+      activeMockSessionRole = "owner";
       render(
         <AdminAuthProvider>
           <AdminSidebar />
         </AdminAuthProvider>
       );
 
-      // Initially owner
-      expect(screen.getByText("Products")).toBeDefined();
+      await waitFor(() => {
+        expect(screen.getByText("Products")).toBeDefined();
+      });
+      expect(screen.queryByText(/Role Simulator/i)).toBeNull();
 
-      // Switch to staff view
-      const staffBtn = screen.getByText("Staff View");
-      fireEvent.click(staffBtn);
+      const signOutBtn = screen.getByTitle("Sign out");
+      fireEvent.click(signOutBtn);
 
       await waitFor(() => {
-        expect(screen.queryByText("Products")).toBeNull();
+        expect(mockSupabaseSignOut).toHaveBeenCalledTimes(1);
       });
     });
   });
@@ -497,15 +592,12 @@ describe("Phase 4, Step 4.5: Admin Dashboard UI Comprehensive Test Suite", () =>
   // =========================================================================
   describe("3. Dashboard Overview (/admin)", () => {
     it("renders operational KPIs and Owner financial metrics when logged in as Owner", async () => {
-      localStorage.setItem("a1_admin_auth_session", JSON.stringify(DEMO_OWNER));
-      render(
-        <AdminAuthProvider>
-          <AdminDashboardPage />
-        </AdminAuthProvider>
-      );
+      activeMockSessionRole = "owner";
+      renderAuthenticatedPage(<AdminDashboardPage />);
 
       await waitFor(() => {
         expect(screen.getByText("Store Operations Overview")).toBeDefined();
+        expect(screen.getByText("Broiler Procurement")).toBeDefined();
       });
 
       // Operational KPIs
@@ -524,15 +616,12 @@ describe("Phase 4, Step 4.5: Admin Dashboard UI Comprehensive Test Suite", () =>
     });
 
     it("hides financial summary cards when logged in as Staff", async () => {
-      localStorage.setItem("a1_admin_auth_session", JSON.stringify(DEMO_STAFF));
-      render(
-        <AdminAuthProvider>
-          <AdminDashboardPage />
-        </AdminAuthProvider>
-      );
+      activeMockSessionRole = "staff";
+      renderAuthenticatedPage(<AdminDashboardPage />);
 
       await waitFor(() => {
         expect(screen.getByText("Store Operations Overview")).toBeDefined();
+        expect(screen.getByText("Active Products")).toBeDefined();
       });
 
       // Operational KPIs exist
@@ -544,17 +633,14 @@ describe("Phase 4, Step 4.5: Admin Dashboard UI Comprehensive Test Suite", () =>
     });
 
     it("does not substitute ₹0 or show a success badge when financial analytics is unavailable", async () => {
-      localStorage.setItem("a1_admin_auth_session", JSON.stringify(DEMO_OWNER));
+      activeMockSessionRole = "owner";
       vi.spyOn(adminApi, "getFinancialAnalytics").mockRejectedValueOnce(new Error("RPC error"));
 
-      render(
-        <AdminAuthProvider>
-          <AdminDashboardPage />
-        </AdminAuthProvider>
-      );
+      renderAuthenticatedPage(<AdminDashboardPage />);
 
       await waitFor(() => {
         expect(screen.getByText("Broiler Procurement")).toBeDefined();
+        expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(2);
       });
 
       expect(screen.queryByText("₹0")).toBeNull();
@@ -569,12 +655,8 @@ describe("Phase 4, Step 4.5: Admin Dashboard UI Comprehensive Test Suite", () =>
     });
 
     it("shows warning badge (not success) when netProfitInr is explicitly null", async () => {
-      localStorage.setItem("a1_admin_auth_session", JSON.stringify(DEMO_OWNER));
-      render(
-        <AdminAuthProvider>
-          <AdminDashboardPage />
-        </AdminAuthProvider>
-      );
+      activeMockSessionRole = "owner";
+      renderAuthenticatedPage(<AdminDashboardPage />);
 
       await waitFor(() => {
         expect(screen.getByText("insufficient data")).toBeDefined();
@@ -588,11 +670,7 @@ describe("Phase 4, Step 4.5: Admin Dashboard UI Comprehensive Test Suite", () =>
     it("handles operational report fetch error gracefully with retry trigger", async () => {
       vi.spyOn(adminApi, "getOperationalReport").mockRejectedValueOnce(new Error("Database connection refused"));
 
-      render(
-        <AdminAuthProvider>
-          <AdminDashboardPage />
-        </AdminAuthProvider>
-      );
+      renderAuthenticatedPage(<AdminDashboardPage />);
 
       await waitFor(() => {
         expect(screen.getByText("Database connection refused")).toBeDefined();
@@ -634,11 +712,7 @@ describe("Phase 4, Step 4.5: Admin Dashboard UI Comprehensive Test Suite", () =>
   // =========================================================================
   describe("5. Intraday Pricing Management (/admin/pricing)", () => {
     it("renders product pricing cards and opens modal to publish updated price", async () => {
-      render(
-        <AdminAuthProvider>
-          <PricingManagementPage />
-        </AdminAuthProvider>
-      );
+      renderAuthenticatedPage(<PricingManagementPage />);
 
       await waitFor(() => {
         expect(screen.getByText("Intraday Pricing Management")).toBeDefined();
@@ -676,11 +750,7 @@ describe("Phase 4, Step 4.5: Admin Dashboard UI Comprehensive Test Suite", () =>
     });
 
     it("allows publishing a NULL price when market price toggle is checked", async () => {
-      render(
-        <AdminAuthProvider>
-          <PricingManagementPage />
-        </AdminAuthProvider>
-      );
+      renderAuthenticatedPage(<PricingManagementPage />);
 
       await waitFor(() => {
         expect(screen.getByText("Whole Broiler Chicken (Skin-Off)")).toBeDefined();
@@ -709,11 +779,7 @@ describe("Phase 4, Step 4.5: Admin Dashboard UI Comprehensive Test Suite", () =>
     });
 
     it("rejects negative price submissions", async () => {
-      render(
-        <AdminAuthProvider>
-          <PricingManagementPage />
-        </AdminAuthProvider>
-      );
+      renderAuthenticatedPage(<PricingManagementPage />);
 
       await waitFor(() => {
         expect(screen.getByText("Whole Broiler Chicken (Skin-Off)")).toBeDefined();
@@ -765,11 +831,7 @@ describe("Phase 4, Step 4.5: Admin Dashboard UI Comprehensive Test Suite", () =>
   // =========================================================================
   describe("7. Live Availability Management (/admin/availability)", () => {
     it("renders products and allows updating stock status with reason code and notes", async () => {
-      render(
-        <AdminAuthProvider>
-          <AvailabilityManagementPage />
-        </AdminAuthProvider>
-      );
+      renderAuthenticatedPage(<AvailabilityManagementPage />);
 
       await waitFor(() => {
         expect(screen.getByText("Intraday Stock Availability")).toBeDefined();
@@ -835,7 +897,7 @@ describe("Phase 4, Step 4.5: Admin Dashboard UI Comprehensive Test Suite", () =>
   // =========================================================================
   describe("9. Product Catalog Management (/admin/products)", () => {
     it("enforces catch-weight vs packaging constraints when creating a product", async () => {
-      localStorage.setItem("a1_admin_auth_session", JSON.stringify(DEMO_OWNER));
+      activeMockSessionRole = "owner";
       render(
         <AdminAuthProvider>
           <ProductsManagementPage />
@@ -896,7 +958,7 @@ describe("Phase 4, Step 4.5: Admin Dashboard UI Comprehensive Test Suite", () =>
     });
 
     it("allows toggling product active/inactive status", async () => {
-      localStorage.setItem("a1_admin_auth_session", JSON.stringify(DEMO_OWNER));
+      activeMockSessionRole = "owner";
       render(
         <AdminAuthProvider>
           <ProductsManagementPage />
@@ -926,7 +988,7 @@ describe("Phase 4, Step 4.5: Admin Dashboard UI Comprehensive Test Suite", () =>
   // =========================================================================
   describe("10. Category Management (/admin/categories)", () => {
     it("renders categories and supports creating a new category", async () => {
-      localStorage.setItem("a1_admin_auth_session", JSON.stringify(DEMO_OWNER));
+      activeMockSessionRole = "owner";
       render(
         <AdminAuthProvider>
           <CategoriesManagementPage />
@@ -976,7 +1038,7 @@ describe("Phase 4, Step 4.5: Admin Dashboard UI Comprehensive Test Suite", () =>
   // =========================================================================
   describe("11. Broiler Procurement Management (/admin/procurement)", () => {
     it("calculates effective rate per kg automatically and submits intake batch", async () => {
-      localStorage.setItem("a1_admin_auth_session", JSON.stringify(DEMO_OWNER));
+      activeMockSessionRole = "owner";
       render(
         <AdminAuthProvider>
           <ProcurementManagementPage />
@@ -1027,7 +1089,7 @@ describe("Phase 4, Step 4.5: Admin Dashboard UI Comprehensive Test Suite", () =>
   // =========================================================================
   describe("12. Store Operating Expenses (/admin/expenses)", () => {
     it("renders expense logs and allows logging a new store expenditure", async () => {
-      localStorage.setItem("a1_admin_auth_session", JSON.stringify(DEMO_OWNER));
+      activeMockSessionRole = "owner";
       render(
         <AdminAuthProvider>
           <OperatingExpensesPage />
@@ -1077,7 +1139,7 @@ describe("Phase 4, Step 4.5: Admin Dashboard UI Comprehensive Test Suite", () =>
   // =========================================================================
   describe("13. Staff & Role Administration (/admin/staff)", () => {
     it("displays active staff profiles, sole-owner advisory, and allows editing staff", async () => {
-      localStorage.setItem("a1_admin_auth_session", JSON.stringify(DEMO_OWNER));
+      activeMockSessionRole = "owner";
       render(
         <AdminAuthProvider>
           <StaffManagementPage />
@@ -1124,15 +1186,12 @@ describe("Phase 4, Step 4.5: Admin Dashboard UI Comprehensive Test Suite", () =>
   // =========================================================================
   describe("14. Commercial Financial Analytics (/admin/analytics)", () => {
     it("renders distinct procurement outlay, OPEX, and Insufficient Data for unmeasured COGS/revenue/profit", async () => {
-      localStorage.setItem("a1_admin_auth_session", JSON.stringify(DEMO_OWNER));
-      render(
-        <AdminAuthProvider>
-          <FinancialAnalyticsPage />
-        </AdminAuthProvider>
-      );
+      activeMockSessionRole = "owner";
+      renderAuthenticatedPage(<FinancialAnalyticsPage />);
 
       await waitFor(() => {
         expect(screen.getByText("Commercial Financial Analytics")).toBeDefined();
+        expect(screen.getByText("Procurement Outlay")).toBeDefined();
       });
 
       // Distinct outlays (procurement and OPEX are never blended)
@@ -1175,13 +1234,9 @@ describe("Phase 4, Step 4.5: Admin Dashboard UI Comprehensive Test Suite", () =>
 
         vi.useFakeTimers({ toFake: ["Date"] });
         vi.setSystemTime(istMidnightDec1);
-        localStorage.setItem("a1_admin_auth_session", JSON.stringify(DEMO_OWNER));
+        activeMockSessionRole = "owner";
 
-        render(
-          <AdminAuthProvider>
-            <FinancialAnalyticsPage />
-          </AdminAuthProvider>
-        );
+        renderAuthenticatedPage(<FinancialAnalyticsPage />);
 
         await waitFor(() => {
           expect(adminApi.getFinancialAnalytics).toHaveBeenCalledWith(
@@ -1208,13 +1263,9 @@ describe("Phase 4, Step 4.5: Admin Dashboard UI Comprehensive Test Suite", () =>
       try {
         vi.useFakeTimers({ toFake: ["Date"] });
         vi.setSystemTime(istMidnightDec1);
-        localStorage.setItem("a1_admin_auth_session", JSON.stringify(DEMO_OWNER));
+        activeMockSessionRole = "owner";
 
-        render(
-          <AdminAuthProvider>
-            <AdminDashboardPage />
-          </AdminAuthProvider>
-        );
+        renderAuthenticatedPage(<AdminDashboardPage />);
 
         await waitFor(() => {
           expect(adminApi.getFinancialAnalytics).toHaveBeenCalledWith(

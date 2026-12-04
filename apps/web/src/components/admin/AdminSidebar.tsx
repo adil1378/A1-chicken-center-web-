@@ -53,7 +53,7 @@ interface AdminSidebarProps {
 export function AdminSidebar({ onNavigate }: AdminSidebarProps) {
   const pathname = usePathname();
   const currentPath = pathname || "/admin";
-  const { user, role, switchDemoRole, logout } = useAdminAuth();
+  const { role, logout } = useAdminAuth();
 
   const isOwner = role === "owner";
 
@@ -166,38 +166,8 @@ export function AdminSidebar({ onNavigate }: AdminSidebarProps) {
         )}
       </nav>
 
-      {/* Role Switcher (Interactive Inspection) & Footer */}
-      <div className="p-4 border-t border-slate-200 bg-slate-50 space-y-3">
-        <div className="bg-white p-2.5 rounded-lg border border-slate-200 text-xs shadow-2xs">
-          <div className="text-[10px] uppercase font-bold text-slate-400 mb-1.5">
-            Role Simulator (Inspection)
-          </div>
-          <div className="grid grid-cols-2 gap-1.5">
-            <button
-              onClick={() => switchDemoRole("staff")}
-              className={clsx(
-                "py-1 px-2 rounded text-[11px] font-semibold border transition-all",
-                !isOwner
-                  ? "bg-amber-600 text-white border-amber-600 shadow-xs"
-                  : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
-              )}
-            >
-              Staff View
-            </button>
-            <button
-              onClick={() => switchDemoRole("owner")}
-              className={clsx(
-                "py-1 px-2 rounded text-[11px] font-semibold border transition-all",
-                isOwner
-                  ? "bg-brand-600 text-white border-brand-600 shadow-xs"
-                  : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
-              )}
-            >
-              Owner View
-            </button>
-          </div>
-        </div>
-
+      {/* Footer Actions */}
+      <div className="p-4 border-t border-slate-200 bg-slate-50">
         <div className="flex items-center justify-between text-xs pt-1">
           <Link
             href="/"
@@ -207,7 +177,7 @@ export function AdminSidebar({ onNavigate }: AdminSidebarProps) {
             <span>Store Front</span>
           </Link>
           <button
-            onClick={logout}
+            onClick={() => void logout()}
             className="flex items-center text-slate-500 hover:text-rose-600 transition-colors"
             title="Sign out"
           >

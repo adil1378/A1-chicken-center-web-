@@ -4,11 +4,32 @@ import React, { useState } from "react";
 import { AdminSidebar } from "./AdminSidebar";
 import { AdminHeader } from "./AdminHeader";
 import { useAdminAuth } from "@/context/AdminAuthContext";
-import { Lock, LogIn } from "lucide-react";
+import { AlertCircle, Lock, LogIn } from "lucide-react";
 
 export function AdminLayoutClient({ children }: { children: React.ReactNode }) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const { isAuthenticated, isLoading, login, switchDemoRole } = useAdminAuth();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const {
+    isAuthenticated,
+    isLoading,
+    isConfigured,
+    authError,
+    signInWithPassword,
+    clearAuthError,
+  } = useAdminAuth();
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSubmitting(true);
+    try {
+      await signInWithPassword(email, password);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   if (isLoading) {
     return (
@@ -16,41 +37,99 @@ export function AdminLayoutClient({ children }: { children: React.ReactNode }) {
         <div className="flex flex-col items-center space-y-3">
           <div className="w-8 h-8 border-3 border-brand-600 border-t-transparent rounded-full animate-spin" />
           <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-            Loading Admin Session...
+            Verifying Admin Session...
           </p>
         </div>
       </div>
     );
   }
 
-  // Unauthenticated fallback gate
+  // Unauthenticated gate — real Supabase email/password authentication only
   if (!isAuthenticated) {
     return (
       <div className="min-h-screen bg-slate-900 text-white flex items-center justify-center p-4">
-        <div className="bg-slate-800 border border-slate-700 rounded-2xl p-8 max-w-md w-full shadow-2xl text-center">
+        <div className="bg-slate-800 border border-slate-700 rounded-2xl p-8 max-w-md w-full shadow-2xl">
           <div className="w-12 h-12 bg-red-900/50 text-brand-500 rounded-xl flex items-center justify-center mx-auto mb-4 border border-red-800">
             <Lock className="w-6 h-6" />
           </div>
-          <h2 className="text-xl font-bold mb-1">Administrative Access Required</h2>
-          <p className="text-xs text-slate-400 mb-6">
-            Please authenticate with an active Store Owner or Operations Staff profile to access the management portal.
+          <h2 className="text-xl font-bold mb-1 text-center">Administrative Sign In</h2>
+          <p className="text-xs text-slate-400 mb-6 text-center">
+            Sign in with your verified Store Owner or Operations Staff account to access the management portal.
           </p>
-          <div className="space-y-3">
+
+          {!isConfigured && (
+            <div className="mb-4 p-3 rounded-lg bg-amber-950/60 border border-amber-700/60 text-amber-200 text-xs flex items-start space-x-2">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
+              <span>
+                Supabase authentication environment variables are not configured. Contact your administrator.
+              </span>
+            </div>
+          )}
+
+          {authError && (
+            <div
+              role="alert"
+              className="mb-4 p-3 rounded-lg bg-rose-950/70 border border-rose-700/60 text-rose-200 text-xs flex items-start space-x-2"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-400" />
+              <span>{authError}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label
+                htmlFor="admin-email-input"
+                className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5"
+              >
+                Email Address
+              </label>
+              <input
+                id="admin-email-input"
+                type="email"
+                required
+                autoComplete="email"
+                value={email}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (authError) clearAuthError();
+                }}
+                placeholder="admin@a1chickencenter.in"
+                className="w-full px-3.5 py-2.5 bg-slate-900 border border-slate-600 rounded-lg text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-brand-500"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="admin-password-input"
+                className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5"
+              >
+                Password
+              </label>
+              <input
+                id="admin-password-input"
+                type="password"
+                required
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  if (authError) clearAuthError();
+                }}
+                placeholder="Enter your password"
+                className="w-full px-3.5 py-2.5 bg-slate-900 border border-slate-600 rounded-lg text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-brand-500"
+              />
+            </div>
+
             <button
-              onClick={() => switchDemoRole("owner")}
-              className="w-full py-2.5 px-4 bg-brand-600 hover:bg-brand-700 text-white font-semibold rounded-lg text-sm transition-colors flex items-center justify-center space-x-2"
+              type="submit"
+              disabled={isSubmitting || !isConfigured}
+              className="w-full py-2.5 px-4 bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white font-semibold rounded-lg text-sm transition-colors flex items-center justify-center space-x-2"
             >
               <LogIn className="w-4 h-4" />
-              <span>Enter as Store Owner</span>
+              <span>{isSubmitting ? "Signing In..." : "Sign In"}</span>
             </button>
-            <button
-              onClick={() => switchDemoRole("staff")}
-              className="w-full py-2.5 px-4 bg-slate-700 hover:bg-slate-600 text-slate-200 font-semibold rounded-lg text-sm transition-colors flex items-center justify-center space-x-2 border border-slate-600"
-            >
-              <LogIn className="w-4 h-4" />
-              <span>Enter as Operations Staff</span>
-            </button>
-          </div>
+          </form>
         </div>
       </div>
     );

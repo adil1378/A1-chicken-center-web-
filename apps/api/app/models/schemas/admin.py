@@ -185,6 +185,15 @@ class AdminProfileResponse(BaseSchema):
     updated_at: datetime
 
 
+class AdminSessionResponse(BaseSchema):
+    """Server-verified current admin session profile returned by GET /admin/me."""
+    id: str
+    email: Optional[str] = None
+    role: AdminRole
+    full_name: str
+    is_active: bool
+
+
 # --- 4. Product Management Schemas ---
 
 class AdminProductResponse(BaseSchema):

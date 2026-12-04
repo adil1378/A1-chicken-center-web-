@@ -15,6 +15,7 @@ from app.models.schemas.admin import (
     AdminCategoryResponse,
     AdminProductResponse,
     AdminProfileResponse,
+    AdminSessionResponse,
     AvailabilityHistoryItem,
     AvailabilityPublishRequest,
     CategoryCreateRequest,
@@ -39,6 +40,28 @@ from app.models.schemas.admin import (
 from app.services.admin import AdminService, get_admin_service
 
 router = APIRouter()
+
+
+# =====================================================================
+# 0. Current Authenticated Admin Session Verification (Staff & Owner)
+# =====================================================================
+
+@router.get(
+    "/me",
+    response_model=AdminSessionResponse,
+    summary="Verify Current Admin Session",
+    description="Cryptographically verifies the caller's Supabase JWT and returns the authoritative active role and profile from PostgreSQL admin_profiles.",
+)
+async def get_current_admin_session(
+    admin_user: AdminUser = Depends(require_admin_role(["owner", "staff"])),
+) -> AdminSessionResponse:
+    return AdminSessionResponse(
+        id=str(admin_user.user_id),
+        email=admin_user.email,
+        role=admin_user.role,
+        full_name=admin_user.full_name,
+        is_active=admin_user.is_active,
+    )
 
 
 # =====================================================================

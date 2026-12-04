@@ -6,6 +6,7 @@ import {
   AdminCategory,
   AdminProduct,
   AdminProfile,
+  AdminSessionProfile,
   AvailabilityHistoryItem,
   AvailabilityPublishPayload,
   CategoryCreatePayload,
@@ -26,7 +27,20 @@ import {
   StaffManageResponse,
 } from "@/types/admin";
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL ||
+  process.env.NEXT_PUBLIC_API_BASE_URL ||
+  "http://localhost:8000";
+
+export class ApiError extends Error {
+  status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
 
 class AdminApiClient {
   private getHeaders(token: string | null): HeadersInit {
@@ -50,9 +64,18 @@ class AdminApiClient {
         const text = await response.text();
         if (text) detail = text;
       }
-      throw new Error(detail);
+      throw new ApiError(detail, response.status);
     }
     return response.json() as Promise<T>;
+  }
+
+  // --- 0. Verify Current Admin Session & Authoritative Role ---
+  async getCurrentAdminSession(token: string | null): Promise<AdminSessionProfile> {
+    const res = await fetch(`${API_BASE_URL}/admin/me`, {
+      method: "GET",
+      headers: this.getHeaders(token),
+    });
+    return this.handleResponse<AdminSessionProfile>(res);
   }
 
   // --- 1. Operational Stock Report ---

@@ -7,7 +7,7 @@ from typing import Any, Dict, List, Optional
 import time
 from fastapi import Depends, Header, HTTPException, status
 import jwt
-from jwt import PyJWKClient, InvalidTokenError, ExpiredSignatureError
+from jwt import PyJWKClient, PyJWTError, InvalidTokenError, ExpiredSignatureError
 
 from app.core.config import settings
 
@@ -108,7 +108,7 @@ def verify_jwt_token(token: str) -> Dict[str, Any]:
             detail="Token signature has expired.",
             headers={"WWW-Authenticate": "Bearer"},
         ) from exc
-    except InvalidTokenError as exc:
+    except (InvalidTokenError, PyJWTError) as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=f"Invalid token: {str(exc)}",
@@ -128,12 +128,21 @@ def verify_jwt_token(token: str) -> Dict[str, Any]:
 
 class AdminUser:
     """Represents a verified active administrative user."""
-    def __init__(self, user_id: str, role: str, full_name: str, is_active: bool, token: str):
+    def __init__(
+        self,
+        user_id: str,
+        role: str,
+        full_name: str,
+        is_active: bool,
+        token: str,
+        email: Optional[str] = None,
+    ):
         self.user_id = user_id
         self.role = role
         self.full_name = full_name
         self.is_active = is_active
         self.token = token
+        self.email = email
 
 
 # In-memory / mock admin profile provider for decoupled testing and production DB resolution
@@ -155,13 +164,13 @@ async def resolve_admin_profile(user_id: str, token: str) -> Optional[Dict[str, 
 
     # Production resolver: queries Supabase PostgREST admin_profiles endpoint
     from app.core.database import create_user_scoped_client
-    client = create_user_scoped_client(token)
     try:
-        response = await client.get("/rest/v1/admin_profiles", params={"id": f"eq.{user_id}", "select": "*"})
-        if response.status_code == 200:
-            records = response.json()
-            if records and isinstance(records, list):
-                return records[0]
+        async with create_user_scoped_client(token) as client:
+            response = await client.get("/rest/v1/admin_profiles", params={"id": f"eq.{user_id}", "select": "*"})
+            if response.status_code == 200:
+                records = response.json()
+                if records and isinstance(records, list):
+                    return records[0]
     except Exception:
         return None
     return None
@@ -211,6 +220,7 @@ def require_admin_role(allowed_roles: List[str]):
             full_name=profile.get("full_name", ""),
             is_active=is_active,
             token=token,
+            email=claims.get("email") if isinstance(claims.get("email"), str) else None,
         )
 
     return dependency
