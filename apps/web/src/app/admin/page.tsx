@@ -194,9 +194,11 @@ export default function AdminDashboardPage() {
             <MetricCard
               title="Broiler Procurement"
               value={
-                financialData ? `₹${financialData.procurementTotal.toLocaleString("en-IN")}` : "₹0"
+                financialData
+                  ? `₹${financialData.procurementExpenditureInr.toLocaleString("en-IN")}`
+                  : "—"
               }
-              subtitle="Raw poultry batch procurement"
+              subtitle="Raw poultry batch procurement outlay"
               icon={Truck}
               isLoading={isLoading}
             />
@@ -204,24 +206,24 @@ export default function AdminDashboardPage() {
               title="Operating Expenses"
               value={
                 financialData
-                  ? `₹${financialData.operatingExpensesTotal.toLocaleString("en-IN")}`
-                  : "₹0"
+                  ? `₹${financialData.operatingExpensesInr.toLocaleString("en-IN")}`
+                  : "—"
               }
-              subtitle="Utilities, ice, labor, packaging"
+              subtitle="Utilities, ice, labor, packaging (OPEX)"
               icon={DollarSign}
               isLoading={isLoading}
             />
             <MetricCard
-              title="Total Expenditure"
+              title="Net Profit Status"
               value={
-                financialData
-                  ? `₹${financialData.estimatedTotalExpenditure.toLocaleString("en-IN")}`
-                  : "₹0"
+                financialData && financialData.netProfitInr !== null
+                  ? `₹${financialData.netProfitInr.toLocaleString("en-IN")}`
+                  : "Insufficient Data"
               }
-              subtitle="Total shop operational cost"
+              subtitle={financialData?.auditNote || "Awaiting Phase 5 verified sales & COGS"}
               icon={TrendingUp}
-              badge={financialData?.commercialStatus?.replace("_", " ") || "Live"}
-              badgeVariant="neutral"
+              badge={financialData?.profitStatus?.replace(/_/g, " ") || "Pending"}
+              badgeVariant={financialData?.netProfitInr !== null ? "success" : "warning"}
               isLoading={isLoading}
             />
           </div>

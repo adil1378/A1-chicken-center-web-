@@ -10,6 +10,7 @@ import logging
 from typing import Any, Dict, List, Optional
 import httpx
 from fastapi import HTTPException, status
+from pydantic import ValidationError
 
 from app.core.config import settings
 from app.core.database import create_secret_admin_client, create_user_scoped_client
@@ -237,7 +238,19 @@ class AdminService:
         }
         client = self._get_client_for_user(admin_user)
         data = await self._call_rpc("get_owner_financial_analytics", payload, client)
-        return FinancialAnalyticsReport.model_validate(data)
+        if not isinstance(data, dict):
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Malformed financial analytics payload returned by database.",
+            )
+        try:
+            return FinancialAnalyticsReport.model_validate(data)
+        except ValidationError as exc:
+            logger.error("Financial analytics RPC response failed schema validation: %s", exc)
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Invalid financial analytics payload structure from database.",
+            )
 
     # --- 5. Staff Profile Administration (Owner Only) ---
     async def get_staff_list(

@@ -238,16 +238,19 @@ def make_mock_admin_service(active_role: str = "owner") -> AdminService:
 
         if "/rpc/get_owner_financial_analytics" in path:
             return httpx.Response(200, json={
-                "period": {
+                "business_timezone": "Asia/Kolkata",
+                "reporting_window": {
                     "start_date": payload.get("p_start_date", "2026-11-01"),
                     "end_date": payload.get("p_end_date", "2026-11-20"),
-                    "days": 20,
                 },
-                "commercial_status": "insufficient_data",
-                "procurement_total": 0.0,
-                "operating_expenses_total": 0.0,
-                "estimated_total_expenditure": 0.0,
-                "notes": "Historical data baseline insufficient.",
+                "procurement_expenditure_inr": 0.0,
+                "operating_expenses_inr": 0.0,
+                "gross_sales_revenue_inr": None,
+                "cost_of_goods_sold_inr": None,
+                "gross_profit_inr": None,
+                "net_profit_inr": None,
+                "profit_status": "insufficient_data",
+                "audit_note": "Gross/Net profit calculations require Phase 5 verified sales orders and batch slaughter deduction records.",
             })
 
         if "/rpc/admin_manage_staff_profile" in path:

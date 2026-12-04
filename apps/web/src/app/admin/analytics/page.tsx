@@ -60,13 +60,17 @@ function FinancialAnalyticsContent() {
     loadAnalytics();
   }, [loadAnalytics]);
 
-  const procurementTotal = data?.procurementTotal ?? 0;
-  const opexTotal = data?.operatingExpensesTotal ?? 0;
-  const totalExpenditure = data?.estimatedTotalExpenditure ?? procurementTotal + opexTotal;
+  const procurementOutlay = data?.procurementExpenditureInr ?? null;
+  const opexTotal = data?.operatingExpensesInr ?? null;
+  const salesRevenue = data?.grossSalesRevenueInr ?? null;
+  const cogsTotal = data?.costOfGoodsSoldInr ?? null;
+  const grossProfit = data?.grossProfitInr ?? null;
+  const netProfit = data?.netProfitInr ?? null;
 
-  const procurementPct =
-    totalExpenditure > 0 ? Math.round((procurementTotal / totalExpenditure) * 100) : 0;
-  const opexPct = totalExpenditure > 0 ? Math.round((opexTotal / totalExpenditure) * 100) : 0;
+  const formatInr = (val: number | null): string =>
+    val !== null
+      ? `₹${val.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+      : "Insufficient Data";
 
   return (
     <div className="space-y-6 animate-fadeIn">
@@ -77,7 +81,7 @@ function FinancialAnalyticsContent() {
             Commercial Financial Analytics
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Audited financial expenditure aggregation (Procurement lots + OPEX) powered by PostgreSQL stored procedures.
+            Distinct procurement outlay, operating expenses (OPEX), and P&amp;L readiness powered by PostgreSQL stored procedures.
           </p>
         </div>
 
@@ -125,9 +129,9 @@ function FinancialAnalyticsContent() {
 
         {data && (
           <div className="text-xs text-slate-500 font-medium">
-            Window: <strong className="text-slate-900">{data.period.days} days</strong> • Status:{" "}
+            Window: <strong className="text-slate-900">{data.reportingWindow.days} days</strong> ({data.businessTimezone}) • Status:{" "}
             <span className="font-bold text-brand-600 uppercase">
-              {data.commercialStatus.replace("_", " ")}
+              {data.profitStatus.replace(/_/g, " ")}
             </span>
           </div>
         )}
@@ -151,100 +155,88 @@ function FinancialAnalyticsContent() {
         </div>
       )}
 
-      {/* KPI Cards */}
+      {/* Distinct Recorded Outlays vs Unmeasured P&L Metrics */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <MetricCard
-          title="Procurement Spend"
-          value={`₹${procurementTotal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}`}
-          subtitle={`${procurementPct}% of period expenditure`}
+          title="Procurement Outlay"
+          value={formatInr(procurementOutlay)}
+          subtitle="Raw broiler farm lot purchases (not COGS)"
           icon={Truck}
           isLoading={isLoading}
         />
         <MetricCard
-          title="Operating Expenses"
-          value={`₹${opexTotal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}`}
-          subtitle={`${opexPct}% of period expenditure`}
+          title="Operating Expenses (OPEX)"
+          value={formatInr(opexTotal)}
+          subtitle="Store overheads (ice, power, labor, packaging)"
           icon={DollarSign}
           isLoading={isLoading}
         />
         <MetricCard
-          title="Total Outflow"
-          value={`₹${totalExpenditure.toLocaleString("en-IN", { minimumFractionDigits: 2 })}`}
-          subtitle="Total recorded store expenses"
+          title="Gross Sales Revenue"
+          value={formatInr(salesRevenue)}
+          subtitle="Awaiting Phase 5 verified sales orders"
           icon={TrendingUp}
-          badge="Commercial Outflow"
-          badgeVariant="danger"
+          badge={data ? data.profitStatus.replace(/_/g, " ") : "Unavailable"}
+          badgeVariant={salesRevenue !== null ? "success" : "warning"}
           isLoading={isLoading}
         />
       </div>
 
-      {/* Visual Expenditure Distribution */}
+      {/* Distinct P&L & Accounting Separation Breakdown */}
       <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-xs space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-2">
             <PieChart className="w-5 h-5 text-brand-600" />
             <h3 className="text-sm font-bold text-slate-900">
-              Commercial Expenditure Breakdown
+              Accounting Metrics &amp; Profit Integrity Status
             </h3>
           </div>
           <span className="text-xs font-mono text-slate-500">
-            {startDate} to {endDate}
+            {data ? `${data.reportingWindow.startDate} to ${data.reportingWindow.endDate}` : `${startDate} to ${endDate}`}
           </span>
         </div>
 
-        {/* Visual Bar */}
-        <div className="w-full bg-slate-100 rounded-full h-4 overflow-hidden flex">
-          <div
-            className="bg-brand-600 h-full transition-all duration-500"
-            style={{ width: `${procurementPct}%` }}
-            title={`Procurement: ${procurementPct}%`}
-          />
-          <div
-            className="bg-slate-700 h-full transition-all duration-500"
-            style={{ width: `${opexPct}%` }}
-            title={`OPEX: ${opexPct}%`}
-          />
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-          <div className="p-4 rounded-xl bg-red-50/50 border border-red-100 flex items-center justify-between">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
+          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
             <div>
-              <span className="text-xs font-bold text-brand-800 uppercase block">
-                Raw Broiler Procurement
+              <span className="text-xs font-bold text-slate-800 uppercase block">
+                Cost of Goods Sold (COGS)
               </span>
-              <span className="text-xs text-slate-500">Live poultry lot purchases from farms</span>
+              <span className="text-xs text-slate-500">Batch slaughter deductions</span>
             </div>
-            <div className="text-right">
-              <span className="font-mono font-bold text-base text-brand-700">
-                ₹{procurementTotal.toLocaleString("en-IN")}
-              </span>
-              <span className="text-[11px] text-slate-500 block font-semibold">
-                {procurementPct}% of total
-              </span>
-            </div>
+            <span className="font-mono font-bold text-sm text-slate-700">
+              {formatInr(cogsTotal)}
+            </span>
           </div>
 
           <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
             <div>
               <span className="text-xs font-bold text-slate-800 uppercase block">
-                Operating Expenses (OPEX)
+                Gross Profit
               </span>
-              <span className="text-xs text-slate-500">Ice blocks, power, labor, packaging</span>
+              <span className="text-xs text-slate-500">Revenue minus COGS</span>
             </div>
-            <div className="text-right">
-              <span className="font-mono font-bold text-base text-slate-900">
-                ₹{opexTotal.toLocaleString("en-IN")}
+            <span className="font-mono font-bold text-sm text-slate-700">
+              {formatInr(grossProfit)}
+            </span>
+          </div>
+
+          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
+            <div>
+              <span className="text-xs font-bold text-slate-800 uppercase block">
+                Net Profit
               </span>
-              <span className="text-[11px] text-slate-500 block font-semibold">
-                {opexPct}% of total
-              </span>
+              <span className="text-xs text-slate-500">Gross profit minus OPEX</span>
             </div>
+            <span className="font-mono font-bold text-sm text-slate-700">
+              {formatInr(netProfit)}
+            </span>
           </div>
         </div>
 
-        {data?.notes && (
+        {data?.auditNote && (
           <div className="mt-4 p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs text-slate-600">
-            <strong>Server Accounting Note:</strong> {data.notes}
+            <strong>Server Audit Note:</strong> {data.auditNote}
           </div>
         )}
       </div>

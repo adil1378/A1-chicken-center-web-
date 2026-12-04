@@ -296,12 +296,29 @@ def main():
         # Test 6.4: Owner Financial Analytics with Date Validations
         owner_id = "44444444-4444-4444-4444-444444444444"
         print("\nTest 6.4: Active Owner commercial analytics & Date Validations:")
-        # Valid window
-        res = run_psql(f"SET request.jwt.claim.sub = '{owner_id}'; SELECT public.get_owner_financial_analytics('2026-01-01', '2026-01-31');")
+        # Valid window + explicit non-zero procurement & OPEX integrity verification
+        res = run_psql(
+            f"SET request.jwt.claim.sub = '{owner_id}'; "
+            "INSERT INTO public.purchase_batches (batch_date, supplier_name, live_weight_kg, total_purchase_cost, created_by) "
+            f"VALUES ('2026-01-15', 'Audit Farm', 100.00, 12000.00, '{owner_id}'); "
+            "INSERT INTO public.operating_expenses (expense_date, category, amount, description, logged_by) "
+            f"VALUES ('2026-01-15', 'ice', 450.00, 'Audit ice', '{owner_id}'); "
+            "SELECT public.get_owner_financial_analytics('2026-01-01', '2026-01-31')::text;"
+        )
         assert res.returncode == 0, f"Owner analytics failed: {res.stderr}"
-        assert "procurement_expenditure_inr" in res.stdout
-        assert '"profit_status": "insufficient_data"' in res.stdout
-        print("  [PASSED] Owner retrieved commercial financial analytics (insufficient_data preserved).")
+        import json as _json
+        fin_json = _json.loads(res.stdout.strip().splitlines()[-2].strip())
+        assert fin_json["business_timezone"] == "Asia/Kolkata"
+        assert fin_json["reporting_window"] == {"start_date": "2026-01-01", "end_date": "2026-01-31"}
+        assert float(fin_json["procurement_expenditure_inr"]) == 12000.00
+        assert float(fin_json["operating_expenses_inr"]) == 450.00
+        assert fin_json["gross_sales_revenue_inr"] is None
+        assert fin_json["cost_of_goods_sold_inr"] is None
+        assert fin_json["gross_profit_inr"] is None
+        assert fin_json["net_profit_inr"] is None
+        assert fin_json["profit_status"] == "insufficient_data"
+        assert "Phase 5" in fin_json["audit_note"]
+        print("  [PASSED] Owner retrieved commercial financial analytics with distinct procurement/OPEX and NULL unmeasured P&L.")
 
         # Reject NULL start_date
         res = run_psql(f"SET request.jwt.claim.sub = '{owner_id}'; SELECT public.get_owner_financial_analytics(NULL, '2026-01-31');")

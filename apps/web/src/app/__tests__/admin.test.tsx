@@ -123,16 +123,21 @@ const MOCK_OPERATIONAL_REPORT: OperationalStockReport = {
 };
 
 const MOCK_FINANCIAL_REPORT: FinancialAnalyticsReport = {
-  period: {
+  businessTimezone: "Asia/Kolkata",
+  reportingWindow: {
     startDate: "2026-11-01",
     endDate: "2026-11-25",
     days: 25,
   },
-  commercialStatus: "audited",
-  procurementTotal: 180000,
-  operatingExpensesTotal: 25000,
-  estimatedTotalExpenditure: 205000,
-  notes: "Commercial financial metrics computed from validated double-entry logs.",
+  procurementExpenditureInr: 180000,
+  operatingExpensesInr: 25000,
+  grossSalesRevenueInr: null,
+  costOfGoodsSoldInr: null,
+  grossProfitInr: null,
+  netProfitInr: null,
+  profitStatus: "insufficient_data",
+  auditNote:
+    "Gross/Net profit calculations require Phase 5 verified sales orders and batch slaughter deduction records.",
 };
 
 const MOCK_PRICE_HISTORY: PriceHistoryItem[] = [
@@ -508,11 +513,13 @@ describe("Phase 4, Step 4.5: Admin Dashboard UI Comprehensive Test Suite", () =>
       expect(screen.getByText("Unconfirmed Stock")).toBeDefined();
       expect(screen.getByText("Pending Prices")).toBeDefined();
 
-      // Owner Financial Cards
+      // Owner Financial Cards (strictly separated; unmeasured P&L shows Insufficient Data)
       expect(screen.getByText("Commercial Financial Analytics (Owner Only)")).toBeDefined();
       expect(screen.getByText("Broiler Procurement")).toBeDefined();
       expect(screen.getByText("Operating Expenses")).toBeDefined();
-      expect(screen.getByText("Total Expenditure")).toBeDefined();
+      expect(screen.getByText("Net Profit Status")).toBeDefined();
+      expect(screen.getByText("Insufficient Data")).toBeDefined();
+      expect(screen.queryByText("Total Expenditure")).toBeNull();
     });
 
     it("hides financial summary cards when logged in as Staff", async () => {
@@ -532,7 +539,25 @@ describe("Phase 4, Step 4.5: Admin Dashboard UI Comprehensive Test Suite", () =>
 
       // Financial metrics MUST NOT be present
       expect(screen.queryByText("Commercial Financial Analytics (Owner Only)")).toBeNull();
-      expect(screen.queryByText("Total Expenditure")).toBeNull();
+      expect(screen.queryByText("Net Profit Status")).toBeNull();
+    });
+
+    it("does not substitute ₹0 when financial analytics fetch fails on Overview", async () => {
+      localStorage.setItem("a1_admin_auth_session", JSON.stringify(DEMO_OWNER));
+      vi.spyOn(adminApi, "getFinancialAnalytics").mockRejectedValueOnce(new Error("RPC error"));
+
+      render(
+        <AdminAuthProvider>
+          <AdminDashboardPage />
+        </AdminAuthProvider>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText("Broiler Procurement")).toBeDefined();
+      });
+
+      expect(screen.queryByText("₹0")).toBeNull();
+      expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(2);
     });
 
     it("handles operational report fetch error gracefully with retry trigger", async () => {
@@ -1073,7 +1098,7 @@ describe("Phase 4, Step 4.5: Admin Dashboard UI Comprehensive Test Suite", () =>
   // 14. Financial Analytics (/admin/analytics) - Owner Only
   // =========================================================================
   describe("14. Commercial Financial Analytics (/admin/analytics)", () => {
-    it("renders procurement costs, OPEX, total outflow, and cost breakdown bar", async () => {
+    it("renders distinct procurement outlay, OPEX, and Insufficient Data for unmeasured COGS/revenue/profit", async () => {
       localStorage.setItem("a1_admin_auth_session", JSON.stringify(DEMO_OWNER));
       render(
         <AdminAuthProvider>
@@ -1085,19 +1110,22 @@ describe("Phase 4, Step 4.5: Admin Dashboard UI Comprehensive Test Suite", () =>
         expect(screen.getByText("Commercial Financial Analytics")).toBeDefined();
       });
 
-      // Commercial metrics
-      expect(screen.getByText("Procurement Spend")).toBeDefined();
+      // Distinct outlays (procurement and OPEX are never blended)
+      expect(screen.getByText("Procurement Outlay")).toBeDefined();
       expect(screen.getByText("₹1,80,000.00")).toBeDefined();
-      expect(screen.getByText("Operating Expenses")).toBeDefined();
-      expect(screen.getByText("₹25,000.00")).toBeDefined();
-      expect(screen.getByText("Total Outflow")).toBeDefined();
-      expect(screen.getByText("₹2,05,000.00")).toBeDefined();
-
-      // Cost Breakdown Visual Progress Bar
-      expect(screen.getByText("Commercial Expenditure Breakdown")).toBeDefined();
-      expect(screen.getByText("Raw Broiler Procurement")).toBeDefined();
       expect(screen.getByText("Operating Expenses (OPEX)")).toBeDefined();
-      expect(screen.getByText(/Server Accounting Note:/i)).toBeDefined();
+      expect(screen.getByText("₹25,000.00")).toBeDefined();
+      expect(screen.queryByText("Total Outflow")).toBeNull();
+      expect(screen.queryByText("₹2,05,000.00")).toBeNull();
+
+      // Unmeasured metrics explicitly show Insufficient Data (never fabricated ₹0)
+      expect(screen.getByText("Gross Sales Revenue")).toBeDefined();
+      expect(screen.getByText("Cost of Goods Sold (COGS)")).toBeDefined();
+      expect(screen.getByText("Gross Profit")).toBeDefined();
+      expect(screen.getByText("Net Profit")).toBeDefined();
+      expect(screen.getAllByText("Insufficient Data").length).toBe(4);
+      expect(screen.getByText(/Asia\/Kolkata/)).toBeDefined();
+      expect(screen.getByText(/Server Audit Note:/i)).toBeDefined();
     });
   });
 });

@@ -174,19 +174,25 @@ export interface OperationalStockReport {
   pendingPricesCount: number;
 }
 
-export interface FinancialAnalyticsPeriod {
+export type ProfitStatus = "insufficient_data" | "partial" | "complete";
+
+export interface FinancialReportingWindow {
   startDate: string;
   endDate: string;
   days: number;
 }
 
 export interface FinancialAnalyticsReport {
-  period: FinancialAnalyticsPeriod;
-  commercialStatus: string;
-  procurementTotal: number;
-  operatingExpensesTotal: number;
-  estimatedTotalExpenditure: number;
-  notes: string;
+  businessTimezone: string;
+  reportingWindow: FinancialReportingWindow;
+  procurementExpenditureInr: number;
+  operatingExpensesInr: number;
+  grossSalesRevenueInr: number | null;
+  costOfGoodsSoldInr: number | null;
+  grossProfitInr: number | null;
+  netProfitInr: number | null;
+  profitStatus: ProfitStatus;
+  auditNote: string;
 }
 
 // --- 5. Procurement & Operating Expenses ---

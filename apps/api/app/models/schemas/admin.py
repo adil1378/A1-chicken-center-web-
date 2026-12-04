@@ -6,10 +6,12 @@ and Procurement/Operating Expenses.
 from datetime import date, datetime
 from typing import Any, Dict, List, Literal, Optional
 from uuid import UUID
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
 from pydantic.alias_generators import to_camel
 
 from app.models.schemas.catalog import BaseSchema, UnitType, AvailabilityStatus, AdminRole
+
+ProfitStatus = Literal["insufficient_data", "partial", "complete"]
 
 ExpenseCategory = Literal[
     "ice",
@@ -109,20 +111,53 @@ class OperationalStockReport(BaseSchema):
     pending_prices_count: int
 
 
-class FinancialAnalyticsPeriod(BaseSchema):
+class FinancialReportingWindow(BaseSchema):
     start_date: date
     end_date: date
-    days: int
+
+    @model_validator(mode="after")
+    def validate_window_order(self) -> "FinancialReportingWindow":
+        if self.end_date < self.start_date:
+            raise ValueError("end_date cannot be before start_date.")
+        return self
+
+    @computed_field
+    @property
+    def days(self) -> int:
+        """Inclusive calendar day count matching SQL BETWEEN p_start_date AND p_end_date."""
+        return (self.end_date - self.start_date).days + 1
 
 
 class FinancialAnalyticsReport(BaseSchema):
-    """Commercial financial analytics restricted strictly to Store Owners."""
-    period: FinancialAnalyticsPeriod
-    commercial_status: str
-    procurement_total: float
-    operating_expenses_total: float
-    estimated_total_expenditure: float
-    notes: str
+    """
+    Commercial financial analytics synchronized 1:1 with public.get_owner_financial_analytics RPC.
+    Preserves strict accounting separation: procurement outlay, OPEX, COGS, revenue, and profits.
+    """
+    business_timezone: str = Field(..., min_length=1)
+    reporting_window: FinancialReportingWindow
+    procurement_expenditure_inr: float = Field(..., ge=0, allow_inf_nan=False)
+    operating_expenses_inr: float = Field(..., ge=0, allow_inf_nan=False)
+    gross_sales_revenue_inr: Optional[float] = Field(None, ge=0, allow_inf_nan=False)
+    cost_of_goods_sold_inr: Optional[float] = Field(None, ge=0, allow_inf_nan=False)
+    gross_profit_inr: Optional[float] = Field(None, allow_inf_nan=False)
+    net_profit_inr: Optional[float] = Field(None, allow_inf_nan=False)
+    profit_status: ProfitStatus
+    audit_note: str = Field(..., min_length=1)
+
+    @field_validator(
+        "procurement_expenditure_inr",
+        "operating_expenses_inr",
+        "gross_sales_revenue_inr",
+        "cost_of_goods_sold_inr",
+        "gross_profit_inr",
+        "net_profit_inr",
+        mode="before",
+    )
+    @classmethod
+    def reject_boolean_financial_amounts(cls, v: Any) -> Any:
+        if isinstance(v, bool):
+            raise ValueError("Financial amount cannot be a boolean.")
+        return v
 
 
 # --- 3. Staff Profile Administration ---

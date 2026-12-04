@@ -17,7 +17,7 @@ from .admin import (
     PriceHistoryItem,
     AvailabilityHistoryItem,
     OperationalStockReport,
-    FinancialAnalyticsPeriod,
+    FinancialReportingWindow,
     FinancialAnalyticsReport,
     StaffManageRequest,
     StaffManageResponse,
