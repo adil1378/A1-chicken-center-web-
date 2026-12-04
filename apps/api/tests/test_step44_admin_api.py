@@ -209,6 +209,8 @@ def make_mock_admin_service(active_role: str = "owner") -> AdminService:
 
         # 1. Stored Procedures (RPC)
         if "/rpc/publish_intraday_price" in path:
+            assert "p_new_price" in payload, f"Expected p_new_price in RPC payload, got {list(payload.keys())}"
+            assert "p_price_per_unit" not in payload, "Legacy mismatched key p_price_per_unit sent!"
             new_id = str(uuid.uuid4())
             return httpx.Response(200, json=new_id)
 
@@ -216,6 +218,8 @@ def make_mock_admin_service(active_role: str = "owner") -> AdminService:
             return httpx.Response(200, json=price_history_db)
 
         if "/rpc/publish_intraday_availability" in path:
+            assert "p_new_status" in payload, f"Expected p_new_status in RPC payload, got {list(payload.keys())}"
+            assert "p_status" not in payload, "Legacy mismatched key p_status sent!"
             new_id = str(uuid.uuid4())
             return httpx.Response(200, json=new_id)
 

@@ -25,7 +25,7 @@ ExpenseCategory = Literal[
 
 # --- 1. Intraday Pricing & Availability ---
 
-class PricePublishRequest(BaseModel):
+class PricePublishRequest(BaseSchema):
     """Payload for publishing intraday product price transitions."""
     product_id: str = Field(..., min_length=1, description="Target product ID")
     pricing_unit: UnitType = Field(..., description="Target pricing unit (must match product packaging)")
@@ -39,7 +39,7 @@ class PublishPriceResponse(BaseSchema):
     price_id: str
 
 
-class AvailabilityPublishRequest(BaseModel):
+class AvailabilityPublishRequest(BaseSchema):
     """Payload for publishing intraday product inventory status transitions."""
     product_id: str = Field(..., min_length=1, description="Target product ID")
     new_status: AvailabilityStatus = Field(..., description="Target stock availability status")
@@ -173,7 +173,7 @@ class AdminProductResponse(BaseSchema):
     updated_at: datetime
 
 
-class ProductCreateRequest(BaseModel):
+class ProductCreateRequest(BaseSchema):
     """Payload for creating a new catalog product (Owner Only)."""
     id: str = Field(..., min_length=1, max_length=80, pattern=r"^[a-z0-9_-]+$", description="Slug-like product ID")
     category_id: str = Field(..., min_length=1, max_length=50, description="Existing category ID")
@@ -215,7 +215,7 @@ class ProductCreateRequest(BaseModel):
         return self
 
 
-class ProductUpdateRequest(BaseModel):
+class ProductUpdateRequest(BaseSchema):
     """Payload for updating product metadata (Owner Only). Soft modifications."""
     name: Optional[str] = Field(None, min_length=1, max_length=150)
     description: Optional[str] = Field(None, min_length=1)
@@ -229,7 +229,7 @@ class ProductUpdateRequest(BaseModel):
     is_active: Optional[bool] = None
 
 
-class ProductStatusUpdateRequest(BaseModel):
+class ProductStatusUpdateRequest(BaseSchema):
     """Payload for activating or deactivating a product (Soft-delete / Toggle)."""
     is_active: bool = Field(..., description="Target active status")
 
@@ -248,7 +248,7 @@ class AdminCategoryResponse(BaseSchema):
     updated_at: datetime
 
 
-class CategoryCreateRequest(BaseModel):
+class CategoryCreateRequest(BaseSchema):
     """Payload for creating a new category (Owner Only)."""
     id: str = Field(..., min_length=1, max_length=50, pattern=r"^[a-z0-9_-]+$", description="Slug-like category ID")
     name: str = Field(..., min_length=1, max_length=100, description="Category display title")
@@ -258,7 +258,7 @@ class CategoryCreateRequest(BaseModel):
     is_active: bool = Field(True, description="Whether category is active")
 
 
-class CategoryUpdateRequest(BaseModel):
+class CategoryUpdateRequest(BaseSchema):
     """Payload for updating category metadata (Owner Only)."""
     name: Optional[str] = Field(None, min_length=1, max_length=100)
     tagline: Optional[str] = Field(None, min_length=1)
@@ -267,7 +267,7 @@ class CategoryUpdateRequest(BaseModel):
     is_active: Optional[bool] = None
 
 
-class CategoryStatusUpdateRequest(BaseModel):
+class CategoryStatusUpdateRequest(BaseSchema):
     """Payload for activating or deactivating a category."""
     is_active: bool = Field(..., description="Target active status")
 
@@ -291,7 +291,7 @@ class PurchaseBatchResponse(BaseSchema):
     created_at: datetime
 
 
-class PurchaseBatchCreateRequest(BaseModel):
+class PurchaseBatchCreateRequest(BaseSchema):
     """Payload for recording a raw broiler procurement batch (Owner Only)."""
     batch_date: date = Field(default_factory=date.today, description="Procurement date")
     supplier_name: str = Field(..., min_length=1, max_length=150, description="Poultry farm or vendor name")
@@ -318,7 +318,7 @@ class OperatingExpenseResponse(BaseSchema):
     created_at: datetime
 
 
-class OperatingExpenseCreateRequest(BaseModel):
+class OperatingExpenseCreateRequest(BaseSchema):
     """Payload for logging store overhead / OPEX (Owner Only)."""
     expense_date: date = Field(default_factory=date.today, description="Expense incurred date")
     category: ExpenseCategory = Field(..., description="OPEX category")

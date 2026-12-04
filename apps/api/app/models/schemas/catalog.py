@@ -94,7 +94,7 @@ class PriceResponse(BaseSchema):
         return data
 
 
-class PricePublishRequest(BaseModel):
+class PricePublishRequest(BaseSchema):
     product_id: str
     pricing_unit: UnitType
     new_price: Optional[float] = Field(None, ge=0)
@@ -102,7 +102,7 @@ class PricePublishRequest(BaseModel):
     reason: Optional[str] = None
 
 
-class AvailabilityPublishRequest(BaseModel):
+class AvailabilityPublishRequest(BaseSchema):
     product_id: str
     new_status: AvailabilityStatus
     internal_notes: Optional[str] = None

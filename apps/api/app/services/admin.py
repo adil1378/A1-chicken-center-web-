@@ -154,7 +154,7 @@ class AdminService:
         payload = {
             "p_product_id": request.product_id,
             "p_pricing_unit": request.pricing_unit,
-            "p_price_per_unit": request.new_price,
+            "p_new_price": request.new_price,
             "p_currency": request.currency,
             "p_reason": request.reason,
         }
@@ -188,7 +188,7 @@ class AdminService:
         """Publishes an atomic intraday availability transition."""
         payload = {
             "p_product_id": request.product_id,
-            "p_status": request.new_status,
+            "p_new_status": request.new_status,
             "p_internal_notes": request.internal_notes,
             "p_reason_code": request.reason_code,
         }

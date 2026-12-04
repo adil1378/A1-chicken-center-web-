@@ -543,6 +543,66 @@ def main():
         assert reapplied_row == priv_row, f"Permissions drifted after re-running migration 000006: {reapplied_row} != {priv_row}"
         print("  [PASSED] Re-running migration 000006 is idempotent with identical effective permissions.")
 
+        # Test 6.11: P1 Named-Parameter SQL RPC Signatures Agreement
+        print("\nTest 6.11: P1 Named-Parameter SQL RPC Calls (Service -> SQL Agreement):")
+        # 1. Valid named-parameter call matching AdminService.publish_price (uses p_new_price)
+        res = run_psql(
+            f"SET ROLE authenticated; SET request.jwt.claim.sub = '{staff_id}'; "
+            "SELECT public.publish_intraday_price("
+            "p_product_id => 'curry-cut-skinless', "
+            "p_pricing_unit => 'kg'::public.unit_type_enum, "
+            "p_new_price => 265.00, "
+            "p_currency => 'INR', "
+            "p_reason => 'P1 named-param check');"
+        )
+        assert res.returncode == 0, f"Named-parameter publish_intraday_price failed: {res.stderr}"
+        print("  [PASSED] publish_intraday_price accepted named parameter p_new_price.")
+
+        # 2. Legacy wrong parameter p_price_per_unit must fail
+        res = run_psql(
+            f"SET ROLE authenticated; SET request.jwt.claim.sub = '{staff_id}'; "
+            "SELECT public.publish_intraday_price("
+            "p_product_id => 'curry-cut-skinless', "
+            "p_pricing_unit => 'kg'::public.unit_type_enum, "
+            "p_price_per_unit => 265.00);"
+        )
+        assert res.returncode != 0 and "does not exist" in res.stderr, f"Unexpectedly accepted p_price_per_unit: {res.stderr}"
+        print("  [PASSED] publish_intraday_price confirmed rejecting mismatched p_price_per_unit.")
+
+        # 3. Valid named-parameter call matching AdminService.publish_availability (uses p_new_status)
+        res = run_psql(
+            f"SET ROLE authenticated; SET request.jwt.claim.sub = '{staff_id}'; "
+            "SELECT public.publish_intraday_availability("
+            "p_product_id => 'curry-cut-skinless', "
+            "p_new_status => 'available'::public.availability_status_enum, "
+            "p_internal_notes => 'P1 named-param check', "
+            "p_reason_code => 'IN_STOCK');"
+        )
+        assert res.returncode == 0, f"Named-parameter publish_intraday_availability failed: {res.stderr}"
+        print("  [PASSED] publish_intraday_availability accepted named parameter p_new_status.")
+
+        # 4. Legacy wrong parameter p_status must fail
+        res = run_psql(
+            f"SET ROLE authenticated; SET request.jwt.claim.sub = '{staff_id}'; "
+            "SELECT public.publish_intraday_availability("
+            "p_product_id => 'curry-cut-skinless', "
+            "p_status => 'available'::public.availability_status_enum);"
+        )
+        assert res.returncode != 0 and "does not exist" in res.stderr, f"Unexpectedly accepted p_status: {res.stderr}"
+        print("  [PASSED] publish_intraday_availability confirmed rejecting mismatched p_status.")
+
+        # 5. Valid named-parameter call matching AdminService.manage_staff_profile
+        res = run_psql(
+            f"SET ROLE authenticated; SET request.jwt.claim.sub = '{owner2_id}'; "
+            f"SELECT public.admin_manage_staff_profile("
+            f"p_target_id => '{staff_id}'::uuid, "
+            "p_new_role => 'staff'::public.admin_role_enum, "
+            "p_is_active => true, "
+            "p_full_name => 'Active Butcher Staff');"
+        )
+        assert res.returncode == 0, f"Named-parameter admin_manage_staff_profile failed: {res.stderr}"
+        print("  [PASSED] admin_manage_staff_profile accepted named parameters (p_target_id, p_new_role, p_is_active, p_full_name).")
+
         print("\n===========================================================")
         print(" ALL LOCAL POSTGRESQL MIGRATIONS AND SECURITY TESTS PASSED! ")
         print("===========================================================")

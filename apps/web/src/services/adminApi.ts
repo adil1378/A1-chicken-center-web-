@@ -162,7 +162,7 @@ class AdminApiClient {
     const res = await fetch(`${API_BASE_URL}/admin/products/${productId}/status`, {
       method: "PATCH",
       headers: this.getHeaders(token),
-      body: JSON.stringify({ is_active: isActive }),
+      body: JSON.stringify({ isActive }),
     });
     return this.handleResponse<AdminProduct>(res);
   }
@@ -209,7 +209,7 @@ class AdminApiClient {
     const res = await fetch(`${API_BASE_URL}/admin/categories/${categoryId}/status`, {
       method: "PATCH",
       headers: this.getHeaders(token),
-      body: JSON.stringify({ is_active: isActive }),
+      body: JSON.stringify({ isActive }),
     });
     return this.handleResponse<AdminCategory>(res);
   }
