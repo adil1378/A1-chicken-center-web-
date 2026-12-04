@@ -1004,12 +1004,16 @@ describe("Phase 4, Step 4.5: Admin Dashboard UI Comprehensive Test Suite", () =>
 
       expect(screen.getByText(/Update Stock: Whole Broiler Chicken/i)).toBeDefined();
 
-      // Select 'unavailable' via Out of Stock button
+      // Starts on existing applicable reason ('IN_STOCK' for 'available')
+      const reasonSelect = screen.getByLabelText(/Structured Reason Code/i) as HTMLSelectElement;
+      expect(reasonSelect.value).toBe("IN_STOCK");
+
+      // Changing to 'unavailable' clears incompatible 'IN_STOCK' reason code
       const outOfStockBtn = screen.getByRole("button", { name: /Out of Stock/i });
       fireEvent.click(outOfStockBtn);
+      expect(reasonSelect.value).toBe("");
 
-      // Select reason code
-      const reasonSelect = screen.getByDisplayValue(/Fresh Lot Received/i);
+      // Operator explicitly selects 'OUT_OF_STOCK'
       fireEvent.change(reasonSelect, { target: { value: "OUT_OF_STOCK" } });
 
       // Enter butcher note
@@ -1128,11 +1132,13 @@ describe("Phase 4, Step 4.5: Admin Dashboard UI Comprehensive Test Suite", () =>
       });
       expect(screen.queryByText("Available")).toBeNull();
 
-      // Opening modal on missing-log item MUST default to Unconfirmed, never Available
+      // Opening modal on missing-log item MUST default to Unconfirmed, never Available, and MUST NOT assign IN_STOCK
       const updateBtns = screen.getAllByText("Update Stock");
       fireEvent.click(updateBtns[1]);
       const unconfirmedChoice = screen.getByRole("button", { name: /Unconfirmed/i });
       expect(unconfirmedChoice.className).toContain("ring-brand-600");
+      const missingReasonSelect = screen.getByLabelText(/Structured Reason Code/i) as HTMLSelectElement;
+      expect(missingReasonSelect.value).toBe("");
       fireEvent.click(screen.getByText("Cancel"));
 
       // Refresh into empty DB response
@@ -1141,6 +1147,119 @@ describe("Phase 4, Step 4.5: Admin Dashboard UI Comprehensive Test Suite", () =>
       await waitFor(() => {
         expect(screen.getByText("No availability records returned by the server.")).toBeDefined();
       });
+    });
+
+    it("enforces reason-code applicability across status transitions and allows optional blank reason", async () => {
+      vi.spyOn(adminApi, "getAvailabilityItems").mockResolvedValue([
+        {
+          productId: "seeded-unconfirmed",
+          categoryId: "curry-cut",
+          name: "Seeded Cut",
+          unitType: "kg",
+          isCatchWeight: true,
+          displayOrder: 1,
+          isActive: true,
+          availabilityStatus: "unconfirmed",
+          reasonCode: "INITIAL_CATALOG_SEED",
+          internalNotes: null,
+          effectiveFrom: "2026-12-04T05:00:00Z",
+          hasCurrentAvailabilityRecord: true,
+        },
+        {
+          productId: "available-with-in-stock",
+          categoryId: "curry-cut",
+          name: "In Stock Cut",
+          unitType: "kg",
+          isCatchWeight: true,
+          displayOrder: 2,
+          isActive: true,
+          availabilityStatus: "available",
+          reasonCode: "IN_STOCK",
+          internalNotes: null,
+          effectiveFrom: "2026-12-04T06:00:00Z",
+          hasCurrentAvailabilityRecord: true,
+        },
+        {
+          productId: "delayed-cut",
+          categoryId: "curry-cut",
+          name: "Delayed Cut",
+          unitType: "kg",
+          isCatchWeight: true,
+          displayOrder: 3,
+          isActive: true,
+          availabilityStatus: "unavailable",
+          reasonCode: "SUPPLIER_DELAY",
+          internalNotes: null,
+          effectiveFrom: "2026-12-04T06:30:00Z",
+          hasCurrentAvailabilityRecord: true,
+        },
+      ]);
+
+      renderAuthenticatedPage(<AvailabilityManagementPage />);
+
+      await waitFor(() => {
+        expect(screen.getByText("Seeded Cut")).toBeDefined();
+        expect(screen.getByText("In Stock Cut")).toBeDefined();
+        expect(screen.getByText("Delayed Cut")).toBeDefined();
+      });
+
+      const updateButtons = screen.getAllByText("Update Stock");
+
+      // 1. Seeded product without recognized editable reason MUST open with blank reason (never IN_STOCK)
+      fireEvent.click(updateButtons[0]);
+      let reasonSelect = screen.getByLabelText(/Structured Reason Code/i) as HTMLSelectElement;
+      expect(reasonSelect.value).toBe("");
+
+      // Switch seeded unconfirmed -> unavailable without choosing reason -> submits without reasonCode
+      fireEvent.click(screen.getByRole("button", { name: /Out of Stock/i }));
+      expect(reasonSelect.value).toBe("");
+      fireEvent.click(screen.getByText("Publish Stock State"));
+
+      await waitFor(() => {
+        expect(adminApi.publishAvailability).toHaveBeenLastCalledWith(
+          expect.any(String),
+          expect.objectContaining({
+            productId: "seeded-unconfirmed",
+            newStatus: "unavailable",
+            reasonCode: undefined,
+          })
+        );
+      });
+
+      // Wait or close modal cleanly before next case
+      fireEvent.click(screen.getByText("Cancel"));
+
+      // 2. Product starting available + IN_STOCK cleared when switched to unconfirmed, and submits without IN_STOCK
+      fireEvent.click(updateButtons[1]);
+      reasonSelect = screen.getByLabelText(/Structured Reason Code/i) as HTMLSelectElement;
+      expect(reasonSelect.value).toBe("IN_STOCK");
+
+      fireEvent.click(screen.getByRole("button", { name: /^Unconfirmed$/i }));
+      expect(reasonSelect.value).toBe("");
+      fireEvent.click(screen.getByText("Publish Stock State"));
+
+      await waitFor(() => {
+        expect(adminApi.publishAvailability).toHaveBeenLastCalledWith(
+          expect.any(String),
+          expect.objectContaining({
+            productId: "available-with-in-stock",
+            newStatus: "unconfirmed",
+            reasonCode: undefined,
+          })
+        );
+      });
+      fireEvent.click(screen.getByText("Cancel"));
+
+      // 3. Preserves reason only when still applicable (unavailable SUPPLIER_DELAY -> unconfirmed keeps SUPPLIER_DELAY; then -> available clears it)
+      fireEvent.click(updateButtons[2]);
+      reasonSelect = screen.getByLabelText(/Structured Reason Code/i) as HTMLSelectElement;
+      expect(reasonSelect.value).toBe("SUPPLIER_DELAY");
+
+      fireEvent.click(screen.getByRole("button", { name: /^Unconfirmed$/i }));
+      expect(reasonSelect.value).toBe("SUPPLIER_DELAY");
+
+      fireEvent.click(screen.getByRole("button", { name: /In Stock/i }));
+      expect(reasonSelect.value).toBe("");
     });
   });
 

@@ -42,14 +42,53 @@ function getAvailabilityBadgeLabel(item: AdminAvailabilityItem): string {
   return "Not Set";
 }
 
-const REASON_CODES = [
-  { code: "IN_STOCK", label: "Fresh Lot Received & Dressed (In Stock)" },
-  { code: "OUT_OF_STOCK", label: "Daily Batch Sold Out (Out of Stock)" },
-  { code: "MORNING_BUTCHERY", label: "Early Morning Dressing in Progress" },
-  { code: "SUPPLIER_DELAY", label: "Supplier / Farm Lot In Transit" },
-  { code: "QUALITY_REJECT", label: "Quality / Hygiene Inspection Hold" },
-  { code: "OTHER", label: "Other Operational Reason" },
+interface ReasonCodeOption {
+  code: string;
+  label: string;
+  applicableStatuses: ReadonlyArray<AvailabilityStatus>;
+}
+
+const REASON_CODES: ReasonCodeOption[] = [
+  {
+    code: "IN_STOCK",
+    label: "Fresh Lot Received & Dressed (In Stock)",
+    applicableStatuses: ["available"],
+  },
+  {
+    code: "OUT_OF_STOCK",
+    label: "Daily Batch Sold Out (Out of Stock)",
+    applicableStatuses: ["unavailable"],
+  },
+  {
+    code: "MORNING_BUTCHERY",
+    label: "Early Morning Dressing in Progress",
+    applicableStatuses: ["unavailable", "unconfirmed"],
+  },
+  {
+    code: "SUPPLIER_DELAY",
+    label: "Supplier / Farm Lot In Transit",
+    applicableStatuses: ["unavailable", "unconfirmed"],
+  },
+  {
+    code: "QUALITY_REJECT",
+    label: "Quality / Hygiene Inspection Hold",
+    applicableStatuses: ["unavailable", "unconfirmed"],
+  },
+  {
+    code: "OTHER",
+    label: "Other Operational Reason",
+    applicableStatuses: ["available", "unavailable", "unconfirmed"],
+  },
 ];
+
+function isReasonApplicableForStatus(
+  code: string | null | undefined,
+  status: AvailabilityStatus
+): boolean {
+  if (!code) return false;
+  const option = REASON_CODES.find((r) => r.code === code);
+  return option ? option.applicableStatuses.includes(status) : false;
+}
 
 export default function AvailabilityManagementPage() {
   const { token } = useAdminAuth();
@@ -61,7 +100,7 @@ export default function AvailabilityManagementPage() {
   // Update Status Modal State
   const [selectedProduct, setSelectedProduct] = useState<AdminAvailabilityItem | null>(null);
   const [newStatus, setNewStatus] = useState<AvailabilityStatus>("unconfirmed");
-  const [reasonCode, setReasonCode] = useState<string>("IN_STOCK");
+  const [reasonCode, setReasonCode] = useState<string>("");
   const [internalNotes, setInternalNotes] = useState<string>("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(
@@ -86,12 +125,21 @@ export default function AvailabilityManagementPage() {
   }, [loadProducts]);
 
   const handleOpenModal = (product: AdminAvailabilityItem) => {
+    const initialStatus: AvailabilityStatus = product.availabilityStatus ?? "unconfirmed";
     setSelectedProduct(product);
-    setNewStatus(product.availabilityStatus ?? "unconfirmed");
-    const matchingReason = REASON_CODES.some((r) => r.code === product.reasonCode);
-    setReasonCode(matchingReason && product.reasonCode ? product.reasonCode : "IN_STOCK");
+    setNewStatus(initialStatus);
+    setReasonCode(
+      product.reasonCode && isReasonApplicableForStatus(product.reasonCode, initialStatus)
+        ? product.reasonCode
+        : ""
+    );
     setInternalNotes(product.internalNotes ?? "");
     setFeedback(null);
+  };
+
+  const handleStatusChange = (targetStatus: AvailabilityStatus) => {
+    setNewStatus(targetStatus);
+    setReasonCode((prev) => (isReasonApplicableForStatus(prev, targetStatus) ? prev : ""));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -346,7 +394,7 @@ export default function AvailabilityManagementPage() {
                     <button
                       type="button"
                       key={s.id}
-                      onClick={() => setNewStatus(s.id as AvailabilityStatus)}
+                      onClick={() => handleStatusChange(s.id as AvailabilityStatus)}
                       className={`p-3 rounded-xl border text-xs font-bold flex flex-col items-center justify-center space-y-1.5 transition-all ${
                         newStatus === s.id
                           ? "border-brand-600 bg-red-50/50 text-slate-900 ring-2 ring-brand-600"
@@ -362,15 +410,20 @@ export default function AvailabilityManagementPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
-                Structured Reason Code
+              <label
+                htmlFor="availability-reason-code"
+                className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1"
+              >
+                Structured Reason Code (Optional)
               </label>
               <select
+                id="availability-reason-code"
                 value={reasonCode}
                 onChange={(e) => setReasonCode(e.target.value)}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-600 bg-white"
               >
-                {REASON_CODES.map((r) => (
+                <option value="">No reason code selected (Optional)</option>
+                {REASON_CODES.filter((r) => r.applicableStatuses.includes(newStatus)).map((r) => (
                   <option key={r.code} value={r.code}>
                     {r.label} ({r.code})
                   </option>
