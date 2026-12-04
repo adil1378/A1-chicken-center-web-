@@ -16,7 +16,9 @@ from app.core.config import settings
 from app.core.database import create_secret_admin_client, create_user_scoped_client
 from app.core.security import AdminUser
 from app.models.schemas.admin import (
+    AdminAvailabilityItem,
     AdminCategoryResponse,
+    AdminPricingItem,
     AdminProductResponse,
     AdminProfileResponse,
     AvailabilityHistoryItem,
@@ -124,6 +126,33 @@ class AdminService:
             return self._custom_client
         return create_user_scoped_client(admin_user.token)
 
+    async def _get_rest_rows(
+        self,
+        admin_user: AdminUser,
+        url: str,
+        resource_label: str,
+    ) -> List[Dict[str, Any]]:
+        async def _fetch(client: httpx.AsyncClient) -> List[Dict[str, Any]]:
+            try:
+                response = await client.get(url)
+            except httpx.RequestError as exc:
+                logger.error("Network failure fetching %s: %s", resource_label, exc)
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="PostgREST database service unavailable.",
+                )
+
+            if response.status_code != 200:
+                _handle_db_error(response)
+
+            raw_items = response.json()
+            return raw_items if isinstance(raw_items, list) else []
+
+        if self._custom_client is not None:
+            return await _fetch(self._custom_client)
+        async with create_user_scoped_client(admin_user.token) as client:
+            return await _fetch(client)
+
     async def _call_rpc(
         self,
         rpc_name: str,
@@ -146,6 +175,54 @@ class AdminService:
         return response.json()
 
     # --- 1. Intraday Pricing ---
+    async def get_pricing_overview(
+        self,
+        admin_user: AdminUser,
+    ) -> List[AdminPricingItem]:
+        """Lists products paired with their authoritative current SCD Type-2 price record."""
+        products = await self._get_rest_rows(
+            admin_user,
+            "/rest/v1/products?order=display_order.asc,id.asc",
+            "products",
+        )
+        current_prices = await self._get_rest_rows(
+            admin_user,
+            "/rest/v1/product_price_history?is_current=eq.true",
+            "product_price_history",
+        )
+
+        price_by_product_unit: Dict[tuple, Dict[str, Any]] = {}
+        for row in current_prices:
+            pid = row.get("product_id")
+            unit = row.get("pricing_unit")
+            if pid and unit:
+                price_by_product_unit[(pid, unit)] = row
+
+        items: List[AdminPricingItem] = []
+        for prod in products:
+            pid = prod["id"]
+            unit_type = prod["unit_type"]
+            pr = price_by_product_unit.get((pid, unit_type))
+            items.append(
+                AdminPricingItem(
+                    product_id=pid,
+                    category_id=prod["category_id"],
+                    name=prod["name"],
+                    unit_type=unit_type,
+                    is_catch_weight=prod.get("is_catch_weight", True),
+                    display_order=prod.get("display_order", 0),
+                    is_active=prod.get("is_active", True),
+                    price_per_unit=pr.get("price_per_unit") if pr is not None else None,
+                    currency=pr.get("currency") if pr is not None else None,
+                    pricing_unit=pr.get("pricing_unit") if pr is not None else None,
+                    effective_from=pr.get("effective_from") if pr is not None else None,
+                    reason_for_change=pr.get("reason_for_change") if pr is not None else None,
+                    recorded_by_type=pr.get("recorded_by_type") if pr is not None else None,
+                    has_current_price_record=pr is not None,
+                )
+            )
+        return items
+
     async def publish_price(
         self,
         admin_user: AdminUser,
@@ -181,6 +258,51 @@ class AdminService:
         return [PriceHistoryItem.model_validate(item) for item in raw_items]
 
     # --- 2. Intraday Availability ---
+    async def get_availability_overview(
+        self,
+        admin_user: AdminUser,
+    ) -> List[AdminAvailabilityItem]:
+        """Lists products paired with their authoritative current SCD Type-2 availability log."""
+        products = await self._get_rest_rows(
+            admin_user,
+            "/rest/v1/products?order=display_order.asc,id.asc",
+            "products",
+        )
+        current_logs = await self._get_rest_rows(
+            admin_user,
+            "/rest/v1/product_availability_logs?is_current=eq.true",
+            "product_availability_logs",
+        )
+
+        avail_by_product: Dict[str, Dict[str, Any]] = {}
+        for row in current_logs:
+            pid = row.get("product_id")
+            if pid:
+                avail_by_product[pid] = row
+
+        items: List[AdminAvailabilityItem] = []
+        for prod in products:
+            pid = prod["id"]
+            av = avail_by_product.get(pid)
+            items.append(
+                AdminAvailabilityItem(
+                    product_id=pid,
+                    category_id=prod["category_id"],
+                    name=prod["name"],
+                    unit_type=prod["unit_type"],
+                    is_catch_weight=prod.get("is_catch_weight", True),
+                    display_order=prod.get("display_order", 0),
+                    is_active=prod.get("is_active", True),
+                    availability_status=av.get("status") if av is not None else None,
+                    reason_code=av.get("reason_code") if av is not None else None,
+                    internal_notes=av.get("internal_notes") if av is not None else None,
+                    effective_from=av.get("effective_from") if av is not None else None,
+                    recorded_by_type=av.get("recorded_by_type") if av is not None else None,
+                    has_current_availability_record=av is not None,
+                )
+            )
+        return items
+
     async def publish_availability(
         self,
         admin_user: AdminUser,

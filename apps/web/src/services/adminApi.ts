@@ -3,7 +3,9 @@
  * Connects Next.js frontend to Step 4.4 FastAPI backend.
  */
 import {
+  AdminAvailabilityItem,
   AdminCategory,
+  AdminPricingItem,
   AdminProduct,
   AdminProfile,
   AdminSessionProfile,
@@ -88,6 +90,14 @@ class AdminApiClient {
   }
 
   // --- 2. Intraday Pricing ---
+  async getPricingItems(token: string | null): Promise<AdminPricingItem[]> {
+    const res = await fetch(`${API_BASE_URL}/admin/pricing`, {
+      method: "GET",
+      headers: this.getHeaders(token),
+    });
+    return this.handleResponse<AdminPricingItem[]>(res);
+  }
+
   async publishPrice(
     token: string | null,
     payload: PricePublishPayload
@@ -116,6 +126,14 @@ class AdminApiClient {
   }
 
   // --- 3. Intraday Availability ---
+  async getAvailabilityItems(token: string | null): Promise<AdminAvailabilityItem[]> {
+    const res = await fetch(`${API_BASE_URL}/admin/availability`, {
+      method: "GET",
+      headers: this.getHeaders(token),
+    });
+    return this.handleResponse<AdminAvailabilityItem[]>(res);
+  }
+
   async publishAvailability(
     token: string | null,
     payload: AvailabilityPublishPayload

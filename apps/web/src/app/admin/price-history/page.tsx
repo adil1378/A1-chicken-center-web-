@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { useAdminAuth } from "@/context/AdminAuthContext";
 import { adminApi } from "@/services/adminApi";
-import { AdminProduct, PriceHistoryItem } from "@/types/admin";
+import { AdminPricingItem, PriceHistoryItem } from "@/types/admin";
 import { StatusBadge } from "@/components/admin/StatusBadge";
 
 export default function PriceHistoryPage() {
@@ -22,20 +22,20 @@ export default function PriceHistoryPage() {
   const initialProduct = searchParams.get("product") || "curry-cut-skinless";
 
   const { token } = useAdminAuth();
-  const [products, setProducts] = useState<AdminProduct[]>([]);
+  const [products, setProducts] = useState<AdminPricingItem[]>([]);
   const [selectedProductId, setSelectedProductId] = useState<string>(initialProduct);
   const [historyItems, setHistoryItems] = useState<PriceHistoryItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Load products list for dropdown
+  // Load products list for dropdown (Staff & Owner accessible)
   useEffect(() => {
     adminApi
-      .getProducts(token)
+      .getPricingItems(token)
       .then((data) => {
         setProducts(data);
-        if (data.length > 0 && !data.some((p) => p.id === selectedProductId)) {
-          setSelectedProductId(data[0].id);
+        if (data.length > 0 && !data.some((p) => p.productId === selectedProductId)) {
+          setSelectedProductId(data[0].productId);
         }
       })
       .catch(() => {});
@@ -94,8 +94,8 @@ export default function PriceHistoryPage() {
             className="w-full sm:w-72 px-3 py-1.5 text-xs font-semibold border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-600 bg-white"
           >
             {products.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name} ({p.id}) — per {p.unitType}
+              <option key={p.productId} value={p.productId}>
+                {p.name} ({p.productId}) — per {p.unitType}
               </option>
             ))}
           </select>

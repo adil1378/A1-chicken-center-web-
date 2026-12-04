@@ -14,19 +14,32 @@ import {
 } from "lucide-react";
 import { useAdminAuth } from "@/context/AdminAuthContext";
 import { adminApi } from "@/services/adminApi";
-import { AdminProduct, PricePublishPayload } from "@/types/admin";
+import { AdminPricingItem, PricePublishPayload } from "@/types/admin";
 import { StatusBadge } from "@/components/admin/StatusBadge";
 import { Modal } from "@/components/admin/Modal";
 
+function formatEffectiveTimestamp(iso: string | null): string | null {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 export default function PricingManagementPage() {
   const { token } = useAdminAuth();
-  const [products, setProducts] = useState<AdminProduct[]>([]);
+  const [products, setProducts] = useState<AdminPricingItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
 
   // Publish Dialog State
-  const [selectedProduct, setSelectedProduct] = useState<AdminProduct | null>(null);
+  const [selectedProduct, setSelectedProduct] = useState<AdminPricingItem | null>(null);
   const [newPrice, setNewPrice] = useState<string>("");
   const [isPriceNull, setIsPriceNull] = useState<boolean>(false);
   const [reason, setReason] = useState<string>("");
@@ -37,7 +50,7 @@ export default function PricingManagementPage() {
     setIsLoading(true);
     setError(null);
     try {
-      const data = await adminApi.getProducts(token);
+      const data = await adminApi.getPricingItems(token);
       setProducts(data);
     } catch (err: any) {
       setError(err?.message || "Failed to load product pricing catalog.");
@@ -50,9 +63,9 @@ export default function PricingManagementPage() {
     loadProducts();
   }, [loadProducts]);
 
-  const handleOpenPublish = (product: AdminProduct) => {
+  const handleOpenPublish = (product: AdminPricingItem) => {
     setSelectedProduct(product);
-    setNewPrice("");
+    setNewPrice(product.pricePerUnit !== null && product.pricePerUnit !== undefined ? String(product.pricePerUnit) : "");
     setIsPriceNull(false);
     setReason("");
     setPublishFeedback(null);
@@ -73,7 +86,7 @@ export default function PricingManagementPage() {
     }
 
     const payload: PricePublishPayload = {
-      productId: selectedProduct.id,
+      productId: selectedProduct.productId,
       pricingUnit: selectedProduct.unitType,
       newPrice: priceVal,
       currency: "INR",
@@ -104,7 +117,7 @@ export default function PricingManagementPage() {
   const filteredProducts = products.filter(
     (p) =>
       p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      p.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      p.productId.toLowerCase().includes(searchQuery.toLowerCase()) ||
       p.categoryId.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
@@ -204,15 +217,20 @@ export default function PricingManagementPage() {
               ) : filteredProducts.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-12 text-center text-slate-500">
-                    No products found matching your search.
+                    {products.length === 0
+                      ? "No pricing records returned by the server."
+                      : "No products found matching your search."}
                   </td>
                 </tr>
               ) : (
-                filteredProducts.map((p) => (
-                  <tr key={p.id} className="hover:bg-slate-50/75 transition-colors">
+                filteredProducts.map((p) => {
+                  const effectiveLabel = formatEffectiveTimestamp(p.effectiveFrom);
+                  const hasConfirmedPrice = p.pricePerUnit !== null && p.pricePerUnit !== undefined;
+                  return (
+                  <tr key={p.productId} className="hover:bg-slate-50/75 transition-colors">
                     <td className="py-3.5 px-4">
                       <div className="font-bold text-slate-900">{p.name}</div>
-                      <div className="text-[11px] text-slate-400 font-mono">{p.id}</div>
+                      <div className="text-[11px] text-slate-400 font-mono">{p.productId}</div>
                     </td>
                     <td className="py-3.5 px-4 capitalize text-slate-600">
                       {p.categoryId.replace("-", " ")}
@@ -223,23 +241,80 @@ export default function PricingManagementPage() {
                       </span>
                     </td>
                     <td className="py-3.5 px-4">
-                      <span className="font-mono text-sm font-bold text-slate-900">
-                        {p.unitType ? "Active" : "—"}
-                      </span>
+                      {hasConfirmedPrice ? (
+                        <div>
+                          <div className="font-mono text-sm font-bold text-slate-900">
+                            ₹{p.pricePerUnit!.toFixed(2)}{" "}
+                            <span className="text-[11px] font-normal text-slate-500">
+                              / {p.pricingUnit || p.unitType}
+                            </span>
+                          </div>
+                          {effectiveLabel && (
+                            <div className="text-[11px] text-slate-500 flex items-center space-x-1 mt-0.5">
+                              <Clock className="w-3 h-3 text-slate-400 shrink-0" />
+                              <span>Effective {effectiveLabel}</span>
+                            </div>
+                          )}
+                          {p.reasonForChange && (
+                            <div className="text-[11px] text-slate-400 truncate max-w-[220px]">
+                              {p.reasonForChange}
+                            </div>
+                          )}
+                        </div>
+                      ) : p.hasCurrentPriceRecord ? (
+                        <div>
+                          <span className="font-mono text-xs font-bold text-amber-700">
+                            Unconfirmed (NULL)
+                          </span>
+                          {effectiveLabel && (
+                            <div className="text-[11px] text-slate-500 flex items-center space-x-1 mt-0.5">
+                              <Clock className="w-3 h-3 text-slate-400 shrink-0" />
+                              <span>Since {effectiveLabel}</span>
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <div>
+                          <span className="font-mono text-xs font-bold text-slate-500">
+                            No Price Record
+                          </span>
+                          <div className="text-[11px] text-slate-400 mt-0.5">
+                            No active pricing row
+                          </div>
+                        </div>
+                      )}
                     </td>
                     <td className="py-3.5 px-4">
-                      <StatusBadge status={p.isActive ? "Active" : "Inactive"} size="sm" />
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <StatusBadge
+                          status={
+                            hasConfirmedPrice
+                              ? "Confirmed"
+                              : p.hasCurrentPriceRecord
+                              ? "Unconfirmed"
+                              : "Not Set"
+                          }
+                          size="sm"
+                        />
+                        {!p.isActive && <StatusBadge status="Inactive" size="sm" />}
+                      </div>
                     </td>
                     <td className="py-3.5 px-4 text-right space-x-2">
                       <button
                         onClick={() => handleOpenPublish(p)}
-                        className="inline-flex items-center space-x-1 px-2.5 py-1.5 bg-red-50 text-brand-700 hover:bg-brand-600 hover:text-white rounded-lg text-xs font-semibold transition-colors border border-red-200 hover:border-brand-600"
+                        disabled={!p.isActive}
+                        title={
+                          p.isActive
+                            ? "Publish intraday price transition"
+                            : "Activate product before publishing price updates"
+                        }
+                        className="inline-flex items-center space-x-1 px-2.5 py-1.5 bg-red-50 text-brand-700 hover:bg-brand-600 hover:text-white rounded-lg text-xs font-semibold transition-colors border border-red-200 hover:border-brand-600 disabled:opacity-40 disabled:cursor-not-allowed"
                       >
                         <Tag className="w-3.5 h-3.5" />
                         <span>Update Price</span>
                       </button>
                       <Link
-                        href={`/admin/price-history?product=${p.id}`}
+                        href={`/admin/price-history?product=${p.productId}`}
                         className="inline-flex items-center space-x-1 px-2.5 py-1.5 bg-slate-50 text-slate-600 hover:bg-slate-200 rounded-lg text-xs font-semibold transition-colors"
                         title="Audit SCD Type-2 price transitions"
                       >
@@ -247,7 +322,8 @@ export default function PricingManagementPage() {
                       </Link>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -260,7 +336,11 @@ export default function PricingManagementPage() {
           isOpen={!!selectedProduct}
           onClose={() => !isSubmitting && setSelectedProduct(null)}
           title={`Publish Price: ${selectedProduct.name}`}
-          description={`Product ID: ${selectedProduct.id} • Packaging Unit: per ${selectedProduct.unitType}`}
+          description={`Product ID: ${selectedProduct.productId} • Packaging Unit: per ${selectedProduct.unitType}${
+            selectedProduct.pricePerUnit !== null && selectedProduct.pricePerUnit !== undefined
+              ? ` • Current: ₹${selectedProduct.pricePerUnit.toFixed(2)}`
+              : " • Current: Unconfirmed"
+          }`}
         >
           <form onSubmit={handlePublishSubmit} className="space-y-4">
             {publishFeedback && (

@@ -14,9 +14,33 @@ import {
 } from "lucide-react";
 import { useAdminAuth } from "@/context/AdminAuthContext";
 import { adminApi } from "@/services/adminApi";
-import { AdminProduct, AvailabilityPublishPayload, AvailabilityStatus } from "@/types/admin";
+import {
+  AdminAvailabilityItem,
+  AvailabilityPublishPayload,
+  AvailabilityStatus,
+} from "@/types/admin";
 import { StatusBadge } from "@/components/admin/StatusBadge";
 import { Modal } from "@/components/admin/Modal";
+
+function formatEffectiveTimestamp(iso: string | null): string | null {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function getAvailabilityBadgeLabel(item: AdminAvailabilityItem): string {
+  if (item.availabilityStatus === "available") return "Available";
+  if (item.availabilityStatus === "unavailable") return "Unavailable";
+  if (item.availabilityStatus === "unconfirmed") return "Unconfirmed";
+  return "Not Set";
+}
 
 const REASON_CODES = [
   { code: "IN_STOCK", label: "Fresh Lot Received & Dressed (In Stock)" },
@@ -29,14 +53,14 @@ const REASON_CODES = [
 
 export default function AvailabilityManagementPage() {
   const { token } = useAdminAuth();
-  const [products, setProducts] = useState<AdminProduct[]>([]);
+  const [products, setProducts] = useState<AdminAvailabilityItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
 
   // Update Status Modal State
-  const [selectedProduct, setSelectedProduct] = useState<AdminProduct | null>(null);
-  const [newStatus, setNewStatus] = useState<AvailabilityStatus>("available");
+  const [selectedProduct, setSelectedProduct] = useState<AdminAvailabilityItem | null>(null);
+  const [newStatus, setNewStatus] = useState<AvailabilityStatus>("unconfirmed");
   const [reasonCode, setReasonCode] = useState<string>("IN_STOCK");
   const [internalNotes, setInternalNotes] = useState<string>("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -48,7 +72,7 @@ export default function AvailabilityManagementPage() {
     setIsLoading(true);
     setError(null);
     try {
-      const data = await adminApi.getProducts(token);
+      const data = await adminApi.getAvailabilityItems(token);
       setProducts(data);
     } catch (err: any) {
       setError(err?.message || "Failed to load product availability data.");
@@ -61,11 +85,12 @@ export default function AvailabilityManagementPage() {
     loadProducts();
   }, [loadProducts]);
 
-  const handleOpenModal = (product: AdminProduct) => {
+  const handleOpenModal = (product: AdminAvailabilityItem) => {
     setSelectedProduct(product);
-    setNewStatus("available");
-    setReasonCode("IN_STOCK");
-    setInternalNotes("");
+    setNewStatus(product.availabilityStatus ?? "unconfirmed");
+    const matchingReason = REASON_CODES.some((r) => r.code === product.reasonCode);
+    setReasonCode(matchingReason && product.reasonCode ? product.reasonCode : "IN_STOCK");
+    setInternalNotes(product.internalNotes ?? "");
     setFeedback(null);
   };
 
@@ -77,7 +102,7 @@ export default function AvailabilityManagementPage() {
     setFeedback(null);
 
     const payload: AvailabilityPublishPayload = {
-      productId: selectedProduct.id,
+      productId: selectedProduct.productId,
       newStatus,
       reasonCode: reasonCode || undefined,
       internalNotes: internalNotes.trim() || undefined,
@@ -106,7 +131,7 @@ export default function AvailabilityManagementPage() {
   const filteredProducts = products.filter(
     (p) =>
       p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      p.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      p.productId.toLowerCase().includes(searchQuery.toLowerCase()) ||
       p.categoryId.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
@@ -203,15 +228,20 @@ export default function AvailabilityManagementPage() {
               ) : filteredProducts.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="py-12 text-center text-slate-500">
-                    No products found.
+                    {products.length === 0
+                      ? "No availability records returned by the server."
+                      : "No products found matching your search."}
                   </td>
                 </tr>
               ) : (
-                filteredProducts.map((p) => (
-                  <tr key={p.id} className="hover:bg-slate-50/75 transition-colors">
+                filteredProducts.map((p) => {
+                  const effectiveLabel = formatEffectiveTimestamp(p.effectiveFrom);
+                  const badgeLabel = getAvailabilityBadgeLabel(p);
+                  return (
+                  <tr key={p.productId} className="hover:bg-slate-50/75 transition-colors">
                     <td className="py-3.5 px-4">
                       <div className="font-bold text-slate-900">{p.name}</div>
-                      <div className="text-[11px] text-slate-400 font-mono">{p.id}</div>
+                      <div className="text-[11px] text-slate-400 font-mono">{p.productId}</div>
                     </td>
                     <td className="py-3.5 px-4 capitalize text-slate-600">
                       {p.categoryId.replace("-", " ")}
@@ -222,18 +252,44 @@ export default function AvailabilityManagementPage() {
                       </span>
                     </td>
                     <td className="py-3.5 px-4">
-                      <StatusBadge status="Available" size="sm" />
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <StatusBadge status={badgeLabel} size="sm" />
+                          {!p.isActive && <StatusBadge status="Inactive" size="sm" />}
+                        </div>
+                        {effectiveLabel ? (
+                          <div className="text-[11px] text-slate-500">
+                            Updated {effectiveLabel}
+                            {p.reasonCode ? ` • ${p.reasonCode}` : ""}
+                          </div>
+                        ) : (
+                          <div className="text-[11px] text-slate-400">
+                            No availability log recorded
+                          </div>
+                        )}
+                        {p.internalNotes && (
+                          <div className="text-[11px] text-slate-400 truncate max-w-[220px]">
+                            {p.internalNotes}
+                          </div>
+                        )}
+                      </div>
                     </td>
                     <td className="py-3.5 px-4 text-right space-x-2">
                       <button
                         onClick={() => handleOpenModal(p)}
-                        className="inline-flex items-center space-x-1 px-2.5 py-1.5 bg-red-50 text-brand-700 hover:bg-brand-600 hover:text-white rounded-lg text-xs font-semibold transition-colors border border-red-200 hover:border-brand-600"
+                        disabled={!p.isActive}
+                        title={
+                          p.isActive
+                            ? "Update stock availability"
+                            : "Activate product before updating availability"
+                        }
+                        className="inline-flex items-center space-x-1 px-2.5 py-1.5 bg-red-50 text-brand-700 hover:bg-brand-600 hover:text-white rounded-lg text-xs font-semibold transition-colors border border-red-200 hover:border-brand-600 disabled:opacity-40 disabled:cursor-not-allowed"
                       >
                         <Boxes className="w-3.5 h-3.5" />
                         <span>Update Stock</span>
                       </button>
                       <Link
-                        href={`/admin/availability-history?product=${p.id}`}
+                        href={`/admin/availability-history?product=${p.productId}`}
                         className="inline-flex items-center space-x-1 px-2.5 py-1.5 bg-slate-50 text-slate-600 hover:bg-slate-200 rounded-lg text-xs font-semibold transition-colors"
                         title="View SCD Type-2 Availability Logs"
                       >
@@ -241,7 +297,8 @@ export default function AvailabilityManagementPage() {
                       </Link>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -254,7 +311,7 @@ export default function AvailabilityManagementPage() {
           isOpen={!!selectedProduct}
           onClose={() => !isSubmitting && setSelectedProduct(null)}
           title={`Update Stock: ${selectedProduct.name}`}
-          description={`Product ID: ${selectedProduct.id} • Atomic SCD Type-2 Transition`}
+          description={`Product ID: ${selectedProduct.productId} • Atomic SCD Type-2 Transition`}
         >
           <form onSubmit={handleSubmit} className="space-y-4">
             {feedback && (

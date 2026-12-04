@@ -79,8 +79,16 @@ describe("Phase 4 P1: Frontend AdminApiClient Payload Contract Serialization", (
     expect(statusBody.is_active).toBeUndefined();
   });
 
-  it("serializes pricing and availability payloads in camelCase", async () => {
+  it("serializes pricing and availability overview and publish requests with auth headers", async () => {
     const fetchMock = mockJsonFetch({ status: "published", priceId: "p-1", logId: "l-1" });
+
+    await adminApi.getPricingItems("tok");
+    expect(fetchMock.mock.calls[0][0]).toMatch(/\/admin\/pricing$/);
+    expect((fetchMock.mock.calls[0][1].headers as Record<string, string>)["Authorization"]).toBe("Bearer tok");
+
+    await adminApi.getAvailabilityItems("tok");
+    expect(fetchMock.mock.calls[1][0]).toMatch(/\/admin\/availability$/);
+    expect((fetchMock.mock.calls[1][1].headers as Record<string, string>)["Authorization"]).toBe("Bearer tok");
 
     await adminApi.publishPrice("tok", {
       productId: "curry-cut-skinless",
@@ -89,7 +97,7 @@ describe("Phase 4 P1: Frontend AdminApiClient Payload Contract Serialization", (
       currency: "INR",
       reason: "Morning rate",
     });
-    expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toEqual({
+    expect(JSON.parse(fetchMock.mock.calls[2][1].body as string)).toEqual({
       productId: "curry-cut-skinless",
       pricingUnit: "kg",
       newPrice: 245,
@@ -103,7 +111,7 @@ describe("Phase 4 P1: Frontend AdminApiClient Payload Contract Serialization", (
       internalNotes: "Fresh lot",
       reasonCode: "IN_STOCK",
     });
-    expect(JSON.parse(fetchMock.mock.calls[1][1].body as string)).toEqual({
+    expect(JSON.parse(fetchMock.mock.calls[3][1].body as string)).toEqual({
       productId: "curry-cut-skinless",
       newStatus: "available",
       internalNotes: "Fresh lot",

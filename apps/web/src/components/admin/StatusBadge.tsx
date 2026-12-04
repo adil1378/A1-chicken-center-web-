@@ -13,11 +13,23 @@ export function StatusBadge({ status, size = "md" }: StatusBadgeProps) {
 
   let colorClasses = "bg-slate-100 text-slate-700 border-slate-200";
 
-  if (norm === "available" || norm === "active" || norm === "owner" || norm === "published") {
+  if (
+    norm === "available" ||
+    norm === "active" ||
+    norm === "owner" ||
+    norm === "published" ||
+    norm === "confirmed"
+  ) {
     colorClasses = "bg-emerald-50 text-emerald-700 border-emerald-200";
   } else if (norm === "unavailable" || norm === "inactive" || norm === "danger") {
     colorClasses = "bg-rose-50 text-rose-700 border-rose-200";
-  } else if (norm === "unconfirmed" || norm === "pending" || norm === "staff" || norm === "warning") {
+  } else if (
+    norm === "unconfirmed" ||
+    norm === "pending" ||
+    norm === "not set" ||
+    norm === "staff" ||
+    norm === "warning"
+  ) {
     colorClasses = "bg-amber-50 text-amber-700 border-amber-200";
   }
 
@@ -32,7 +44,11 @@ export function StatusBadge({ status, size = "md" }: StatusBadgeProps) {
       <span
         className={clsx(
           "w-1.5 h-1.5 rounded-full mr-1.5",
-          norm === "available" || norm === "active" || norm === "owner" || norm === "published"
+          norm === "available" ||
+            norm === "active" ||
+            norm === "owner" ||
+            norm === "published" ||
+            norm === "confirmed"
             ? "bg-emerald-500"
             : norm === "unavailable" || norm === "inactive"
             ? "bg-rose-500"

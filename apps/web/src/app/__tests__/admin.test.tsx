@@ -23,7 +23,9 @@ import StaffManagementPage from "@/app/admin/staff/page";
 import FinancialAnalyticsPage from "@/app/admin/analytics/page";
 import { formatLocalCalendarDate, getLocalMonthToDateRange } from "@/utils/localDate";
 import {
+  AdminAvailabilityItem,
   AdminCategory,
+  AdminPricingItem,
   AdminProduct,
   AdminProfile,
   FinancialAnalyticsReport,
@@ -163,6 +165,74 @@ const MOCK_PRODUCTS: AdminProduct[] = [
     isActive: true,
     createdAt: "2026-11-20T00:00:00Z",
     updatedAt: "2026-11-20T00:00:00Z",
+  },
+];
+
+const MOCK_PRICING_ITEMS: AdminPricingItem[] = [
+  {
+    productId: "curry-cut-skinless",
+    categoryId: "fresh-chicken",
+    name: "Whole Broiler Chicken (Skin-Off)",
+    unitType: "kg",
+    isCatchWeight: true,
+    displayOrder: 1,
+    isActive: true,
+    pricePerUnit: 220,
+    currency: "INR",
+    pricingUnit: "kg",
+    effectiveFrom: "2026-12-04T06:00:00Z",
+    reasonForChange: "Morning baseline rate",
+    recordedByType: "admin",
+    hasCurrentPriceRecord: true,
+  },
+  {
+    productId: "fresh-farm-eggs-tray-30",
+    categoryId: "eggs",
+    name: "Fresh Farm Eggs (Tray of 30)",
+    unitType: "tray",
+    isCatchWeight: false,
+    displayOrder: 2,
+    isActive: true,
+    pricePerUnit: null,
+    currency: "INR",
+    pricingUnit: "tray",
+    effectiveFrom: "2026-11-20T00:00:00Z",
+    reasonForChange: "Initial catalog seed awaiting daily counter pricing",
+    recordedByType: "system",
+    hasCurrentPriceRecord: true,
+  },
+];
+
+const MOCK_AVAILABILITY_ITEMS: AdminAvailabilityItem[] = [
+  {
+    productId: "curry-cut-skinless",
+    categoryId: "fresh-chicken",
+    name: "Whole Broiler Chicken (Skin-Off)",
+    unitType: "kg",
+    isCatchWeight: true,
+    displayOrder: 1,
+    isActive: true,
+    availabilityStatus: "available",
+    reasonCode: "IN_STOCK",
+    internalNotes: "Fresh intake batch #104",
+    effectiveFrom: "2026-12-04T06:30:00Z",
+    recordedByType: "admin",
+    hasCurrentAvailabilityRecord: true,
+  },
+  {
+    productId: "fresh-farm-eggs-tray-30",
+    categoryId: "eggs",
+    name: "Fresh Farm Eggs (Tray of 30)",
+    unitType: "tray",
+    isCatchWeight: false,
+    displayOrder: 2,
+    isActive: true,
+    availabilityStatus: "unconfirmed",
+    reasonCode: "INITIAL_CATALOG_SEED",
+    internalNotes: "Awaiting counter confirmation",
+    effectiveFrom: "2026-11-20T00:00:00Z",
+    recordedByType: "system",
+    hasCurrentAvailabilityRecord: true,
   },
 ];
 
@@ -317,6 +387,8 @@ describe("Phase 4, Step 4.5: Admin Dashboard UI Comprehensive Test Suite", () =>
     vi.spyOn(adminApi, "getOperationalReport").mockResolvedValue(MOCK_OPERATIONAL_REPORT);
     vi.spyOn(adminApi, "getFinancialAnalytics").mockResolvedValue(MOCK_FINANCIAL_REPORT);
     vi.spyOn(adminApi, "getProducts").mockResolvedValue(MOCK_PRODUCTS);
+    vi.spyOn(adminApi, "getPricingItems").mockResolvedValue(MOCK_PRICING_ITEMS);
+    vi.spyOn(adminApi, "getAvailabilityItems").mockResolvedValue(MOCK_AVAILABILITY_ITEMS);
     vi.spyOn(adminApi, "getCategories").mockResolvedValue(MOCK_CATEGORIES);
     vi.spyOn(adminApi, "getPriceHistory").mockResolvedValue(MOCK_PRICE_HISTORY);
     vi.spyOn(adminApi, "getAvailabilityHistory").mockResolvedValue(MOCK_AVAILABILITY_HISTORY);
@@ -719,6 +791,13 @@ describe("Phase 4, Step 4.5: Admin Dashboard UI Comprehensive Test Suite", () =>
         expect(screen.getByText("Whole Broiler Chicken (Skin-Off)")).toBeDefined();
       });
 
+      // Displays real DB-backed pricing & unconfirmed state (never hardcoded "Active" or ₹0)
+      expect(screen.getByText(/₹220\.00/)).toBeDefined();
+      expect(screen.getByText("Confirmed")).toBeDefined();
+      expect(screen.getByText("Unconfirmed (NULL)")).toBeDefined();
+      expect(screen.getByText("Unconfirmed")).toBeDefined();
+      expect(screen.queryByText("₹0.00")).toBeNull();
+
       // Click Update Price on first product
       const updateButtons = screen.getAllByText("Update Price");
       fireEvent.click(updateButtons[0]);
@@ -799,6 +878,82 @@ describe("Phase 4, Step 4.5: Admin Dashboard UI Comprehensive Test Suite", () =>
         expect(adminApi.publishPrice).not.toHaveBeenCalled();
       });
     });
+
+    it("renders missing price record, loading, empty, error/retry states, and allows Staff access", async () => {
+      activeMockSessionRole = "staff";
+      vi.spyOn(adminApi, "getPricingItems")
+        .mockRejectedValueOnce(new Error("Pricing RPC unavailable"))
+        .mockResolvedValueOnce([
+          {
+            productId: "new-unseeded-cut",
+            categoryId: "fresh-chicken",
+            name: "Unseeded New Cut",
+            unitType: "kg",
+            isCatchWeight: true,
+            displayOrder: 3,
+            isActive: false,
+            pricePerUnit: null,
+            currency: null,
+            pricingUnit: null,
+            effectiveFrom: null,
+            reasonForChange: null,
+            hasCurrentPriceRecord: false,
+          },
+        ])
+        .mockResolvedValueOnce([]);
+
+      renderAuthenticatedPage(<PricingManagementPage />);
+
+      await waitFor(() => {
+        expect(screen.getByText("Pricing RPC unavailable")).toBeDefined();
+      });
+      expect(adminApi.getProducts).not.toHaveBeenCalled();
+
+      // Trigger retry -> deferred promise lets us observe explicit loading state before resolution
+      let resolveRetry!: (rows: AdminPricingItem[]) => void;
+      vi.spyOn(adminApi, "getPricingItems").mockImplementationOnce(
+        () =>
+          new Promise<AdminPricingItem[]>((resolve) => {
+            resolveRetry = resolve;
+          })
+      );
+
+      fireEvent.click(screen.getByText("Retry"));
+      await waitFor(() => {
+        expect(screen.getByText("Loading products and pricing records...")).toBeDefined();
+      });
+
+      resolveRetry([
+        {
+          productId: "new-unseeded-cut",
+          categoryId: "fresh-chicken",
+          name: "Unseeded New Cut",
+          unitType: "kg",
+          isCatchWeight: true,
+          displayOrder: 3,
+          isActive: false,
+          pricePerUnit: null,
+          currency: null,
+          pricingUnit: null,
+          effectiveFrom: null,
+          reasonForChange: null,
+          hasCurrentPriceRecord: false,
+        },
+      ]);
+
+      await waitFor(() => {
+        expect(screen.getByText("No Price Record")).toBeDefined();
+        expect(screen.getByText("Not Set")).toBeDefined();
+        expect(screen.getByText("Inactive")).toBeDefined();
+      });
+
+      // Refresh into empty DB response
+      vi.spyOn(adminApi, "getPricingItems").mockResolvedValueOnce([]);
+      fireEvent.click(screen.getByText("Refresh"));
+      await waitFor(() => {
+        expect(screen.getByText("No pricing records returned by the server.")).toBeDefined();
+      });
+    });
   });
 
   // =========================================================================
@@ -838,6 +993,11 @@ describe("Phase 4, Step 4.5: Admin Dashboard UI Comprehensive Test Suite", () =>
         expect(screen.getByText("Whole Broiler Chicken (Skin-Off)")).toBeDefined();
       });
 
+      // Renders real availability states from API (never hardcoded Available for all rows)
+      expect(screen.getByText("Available")).toBeDefined();
+      expect(screen.getByText("Unconfirmed")).toBeDefined();
+      expect(screen.getByText(/Fresh intake batch #104/i)).toBeDefined();
+
       // Click Update Stock
       const updateButtons = screen.getAllByText("Update Stock");
       fireEvent.click(updateButtons[0]);
@@ -870,6 +1030,116 @@ describe("Phase 4, Step 4.5: Admin Dashboard UI Comprehensive Test Suite", () =>
             internalNotes: "All morning stock cleared",
           })
         );
+      });
+    });
+
+    it("never infers Available when availability is missing/null and handles Unavailable, empty, and API errors", async () => {
+      activeMockSessionRole = "staff";
+      vi.spyOn(adminApi, "getAvailabilityItems")
+        .mockRejectedValueOnce(new Error("Availability fetch failed"))
+        .mockResolvedValueOnce([
+          {
+            productId: "chicken-wings",
+            categoryId: "lollipop-wings",
+            name: "Chicken Wings",
+            unitType: "kg",
+            isCatchWeight: true,
+            displayOrder: 1,
+            isActive: true,
+            availabilityStatus: "unavailable",
+            reasonCode: "OUT_OF_STOCK",
+            internalNotes: "Morning batch sold out",
+            effectiveFrom: "2026-12-04T07:00:00Z",
+            hasCurrentAvailabilityRecord: true,
+          },
+          {
+            productId: "missing-avail-cut",
+            categoryId: "curry-cut",
+            name: "Missing Log Cut",
+            unitType: "kg",
+            isCatchWeight: true,
+            displayOrder: 2,
+            isActive: true,
+            availabilityStatus: null,
+            reasonCode: null,
+            internalNotes: null,
+            effectiveFrom: null,
+            hasCurrentAvailabilityRecord: false,
+          },
+        ])
+        .mockResolvedValueOnce([]);
+
+      renderAuthenticatedPage(<AvailabilityManagementPage />);
+
+      await waitFor(() => {
+        expect(screen.getByText("Availability fetch failed")).toBeDefined();
+      });
+      expect(adminApi.getProducts).not.toHaveBeenCalled();
+
+      // Trigger retry -> deferred promise lets us observe explicit loading state
+      let resolveRetry!: (rows: AdminAvailabilityItem[]) => void;
+      vi.spyOn(adminApi, "getAvailabilityItems").mockImplementationOnce(
+        () =>
+          new Promise<AdminAvailabilityItem[]>((resolve) => {
+            resolveRetry = resolve;
+          })
+      );
+
+      fireEvent.click(screen.getByText("Retry"));
+      await waitFor(() => {
+        expect(screen.getByText("Loading stock availability records...")).toBeDefined();
+      });
+
+      resolveRetry([
+        {
+          productId: "chicken-wings",
+          categoryId: "lollipop-wings",
+          name: "Chicken Wings",
+          unitType: "kg",
+          isCatchWeight: true,
+          displayOrder: 1,
+          isActive: true,
+          availabilityStatus: "unavailable",
+          reasonCode: "OUT_OF_STOCK",
+          internalNotes: "Morning batch sold out",
+          effectiveFrom: "2026-12-04T07:00:00Z",
+          hasCurrentAvailabilityRecord: true,
+        },
+        {
+          productId: "missing-avail-cut",
+          categoryId: "curry-cut",
+          name: "Missing Log Cut",
+          unitType: "kg",
+          isCatchWeight: true,
+          displayOrder: 2,
+          isActive: true,
+          availabilityStatus: null,
+          reasonCode: null,
+          internalNotes: null,
+          effectiveFrom: null,
+          hasCurrentAvailabilityRecord: false,
+        },
+      ]);
+
+      await waitFor(() => {
+        expect(screen.getByText("Unavailable")).toBeDefined();
+        expect(screen.getByText("Not Set")).toBeDefined();
+        expect(screen.getByText("No availability log recorded")).toBeDefined();
+      });
+      expect(screen.queryByText("Available")).toBeNull();
+
+      // Opening modal on missing-log item MUST default to Unconfirmed, never Available
+      const updateBtns = screen.getAllByText("Update Stock");
+      fireEvent.click(updateBtns[1]);
+      const unconfirmedChoice = screen.getByRole("button", { name: /Unconfirmed/i });
+      expect(unconfirmedChoice.className).toContain("ring-brand-600");
+      fireEvent.click(screen.getByText("Cancel"));
+
+      // Refresh into empty DB response
+      vi.spyOn(adminApi, "getAvailabilityItems").mockResolvedValueOnce([]);
+      fireEvent.click(screen.getByText("Refresh"));
+      await waitFor(() => {
+        expect(screen.getByText("No availability records returned by the server.")).toBeDefined();
       });
     });
   });

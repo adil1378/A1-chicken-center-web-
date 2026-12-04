@@ -122,6 +122,23 @@ export interface PricePublishPayload {
   reason?: string | null;
 }
 
+export interface AdminPricingItem {
+  productId: string;
+  categoryId: string;
+  name: string;
+  unitType: UnitType;
+  isCatchWeight: boolean;
+  displayOrder: number;
+  isActive: boolean;
+  pricePerUnit: number | null;
+  currency: string | null;
+  pricingUnit: UnitType | null;
+  effectiveFrom: string | null;
+  reasonForChange?: string | null;
+  recordedByType?: string | null;
+  hasCurrentPriceRecord: boolean;
+}
+
 export interface PublishPriceResponse {
   status: string;
   priceId: string;
@@ -150,6 +167,22 @@ export interface AvailabilityPublishPayload {
   newStatus: AvailabilityStatus;
   internalNotes?: string | null;
   reasonCode?: string | null;
+}
+
+export interface AdminAvailabilityItem {
+  productId: string;
+  categoryId: string;
+  name: string;
+  unitType: UnitType;
+  isCatchWeight: boolean;
+  displayOrder: number;
+  isActive: boolean;
+  availabilityStatus: AvailabilityStatus | null;
+  reasonCode?: string | null;
+  internalNotes?: string | null;
+  effectiveFrom: string | null;
+  recordedByType?: string | null;
+  hasCurrentAvailabilityRecord: boolean;
 }
 
 export interface PublishAvailabilityResponse {

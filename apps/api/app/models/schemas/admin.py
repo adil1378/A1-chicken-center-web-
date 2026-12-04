@@ -54,6 +54,41 @@ class PublishAvailabilityResponse(BaseSchema):
     log_id: str
 
 
+class AdminPricingItem(BaseSchema):
+    """Current SCD Type-2 pricing overview per product (Owner & Staff)."""
+    product_id: str
+    category_id: str
+    name: str
+    unit_type: UnitType
+    is_catch_weight: bool
+    display_order: int = 0
+    is_active: bool
+    price_per_unit: Optional[float] = None
+    currency: Optional[str] = None
+    pricing_unit: Optional[UnitType] = None
+    effective_from: Optional[datetime] = None
+    reason_for_change: Optional[str] = None
+    recorded_by_type: Optional[str] = None
+    has_current_price_record: bool = False
+
+
+class AdminAvailabilityItem(BaseSchema):
+    """Current SCD Type-2 availability overview per product (Owner & Staff)."""
+    product_id: str
+    category_id: str
+    name: str
+    unit_type: UnitType
+    is_catch_weight: bool
+    display_order: int = 0
+    is_active: bool
+    availability_status: Optional[AvailabilityStatus] = None
+    reason_code: Optional[str] = None
+    internal_notes: Optional[str] = None
+    effective_from: Optional[datetime] = None
+    recorded_by_type: Optional[str] = None
+    has_current_availability_record: bool = False
+
+
 class PriceHistoryItem(BaseSchema):
     """Historical SCD Type-2 price record."""
     id: UUID

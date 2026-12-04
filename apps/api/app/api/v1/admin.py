@@ -12,7 +12,9 @@ from fastapi import APIRouter, Depends, Path, Query, status
 
 from app.core.security import AdminUser, require_admin_role
 from app.models.schemas.admin import (
+    AdminAvailabilityItem,
     AdminCategoryResponse,
+    AdminPricingItem,
     AdminProductResponse,
     AdminProfileResponse,
     AdminSessionResponse,
@@ -68,6 +70,19 @@ async def get_current_admin_session(
 # 1. Intraday Pricing Endpoints (Staff & Owner)
 # =====================================================================
 
+@router.get(
+    "/pricing",
+    response_model=List[AdminPricingItem],
+    summary="List Current Product Pricing (Admin Context)",
+    description="Retrieves all products with their current SCD Type-2 pricing record (null when unconfirmed). Allowed for Active Staff and Store Owners.",
+)
+async def list_pricing_overview(
+    admin_user: AdminUser = Depends(require_admin_role(["owner", "staff"])),
+    service: AdminService = Depends(get_admin_service),
+) -> List[AdminPricingItem]:
+    return await service.get_pricing_overview(admin_user)
+
+
 @router.post(
     "/pricing",
     response_model=PublishPriceResponse,
@@ -119,6 +134,19 @@ async def get_price_history(
 # =====================================================================
 # 2. Intraday Availability Endpoints (Staff & Owner)
 # =====================================================================
+
+@router.get(
+    "/availability",
+    response_model=List[AdminAvailabilityItem],
+    summary="List Current Product Availability (Admin Context)",
+    description="Retrieves all products with their current SCD Type-2 stock availability log. Allowed for Active Staff and Store Owners.",
+)
+async def list_availability_overview(
+    admin_user: AdminUser = Depends(require_admin_role(["owner", "staff"])),
+    service: AdminService = Depends(get_admin_service),
+) -> List[AdminAvailabilityItem]:
+    return await service.get_availability_overview(admin_user)
+
 
 @router.post(
     "/availability",
