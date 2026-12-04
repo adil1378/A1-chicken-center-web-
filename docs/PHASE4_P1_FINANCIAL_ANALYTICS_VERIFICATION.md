@@ -24,33 +24,39 @@ Inspection across all 4 layers (`supabase/migrations/20261120000002_views_and_fu
 | `profit_status` (`'insufficient_data'`) | `commercial_status` | `commercialStatus` | `profitStatus` |
 | `audit_note` | `notes` | `notes` | `auditNote` |
 
-Additionally:
-- `AdminService.get_financial_analytics` lacked structured `ValidationError` / non-dict guarding (now returns HTTP `502` on malformed DB payloads).
-- `apps/web/src/app/admin/page.tsx` substituted `"₹0"` when `financialData` was `null` and blended procurement + OPEX into `"Total Expenditure"`; `apps/web/src/app/admin/analytics/page.tsx` blended them into `"Total Outflow"` and omitted revenue, COGS, gross profit, and net profit states.
+---
+
+## 2. Review Corrections Applied
+
+1. **Required-but-Nullable Pydantic Fields (`apps/api/app/models/schemas/admin.py`):**
+   - Changed `gross_sales_revenue_inr`, `cost_of_goods_sold_inr`, `gross_profit_inr`, and `net_profit_inr` from `Field(None, ...)` to `Field(..., ...)`.
+   - Missing any of those 4 keys now fails Pydantic validation (`ValidationError`), while explicit `null` (`None`) values remain valid.
+   - Added individual missing-key assertions in `apps/api/tests/test_p1_financial_analytics_contract.py`.
+2. **Local Calendar Date Correctness (`apps/web/src/utils/localDate.ts`, `analytics/page.tsx`, `admin/page.tsx`):**
+   - Replaced `.toISOString().split("T")[0]` UTC formatting (which shifted e.g. `2026-12-01 00:00 IST` back to `2026-11-30`) with `formatLocalCalendarDate` and `getLocalMonthToDateRange`.
+   - Added deterministic IST (`Asia/Kolkata`, UTC+05:30) midnight 1st-of-month regression tests in `apps/web/src/app/__tests__/admin.test.tsx`.
+3. **Unavailable-Data Badge Condition (`apps/web/src/app/admin/page.tsx`):**
+   - Fixed `badgeVariant` from `financialData?.netProfitInr !== null ? "success" : "warning"` (where `undefined !== null` evaluated `true`) to `financialData != null && financialData.netProfitInr != null ? "success" : "warning"`.
+   - Added regression tests in `admin.test.tsx` confirming `Pending` and `insufficient data` badges render warning (`bg-amber-50`), never success (`bg-emerald-50`).
 
 ---
 
-## 2. Financial Data Integrity Preservation
+## 3. Financial Data Integrity Preservation
 
-- **SQL Formulas Unchanged (`20261120000002_views_and_functions.sql`):** No SQL migration modification was needed. `procurement_expenditure_inr` (`purchase_batches.total_purchase_cost`) and `operating_expenses_inr` (`operating_expenses.amount`) remain strictly separated.
-- **No Blended Totals / No COGS Conflation:** Removed `estimated_total_expenditure` / `"Total Outflow"` / `"Total Expenditure"`. Procurement outlay is explicitly labeled as farm lot purchases (not COGS).
-- **No Fabricated Zeros:** `grossSalesRevenueInr`, `costOfGoodsSoldInr`, `grossProfitInr`, and `netProfitInr` preserve `null` end-to-end and render `"Insufficient Data"` in UI (or `"—"` when `financialData` is unavailable on `/admin`).
+- **SQL Formulas Unchanged (`20261120000002_views_and_functions.sql`):** Zero changes to SQL formulas or reporting-window business rules.
+- **No Blended Totals / No COGS Conflation:** Procurement outlay (`procurementExpenditureInr`) and OPEX (`operatingExpensesInr`) are strictly separated.
+- **No Fabricated Zeros:** Nullable revenue, COGS, gross profit, and net profit preserve `null` end-to-end and render `"Insufficient Data"` (or `"—"` when unavailable).
 
 ---
 
-## 3. Verification Matrix
+## 4. Verification Matrix
 
-### Executed Checks
-
-1. **Backend Pytest Suite (Mocked PostgREST + Schema/Contract Tests):**
+1. **Backend Pytest Suite (Mocked PostgREST + Pydantic + SQL Parity):**
    - Command: `python -m pytest apps/api/tests/ -v`
-   - Result: Exit `0` — **73 passed in 2.05s** (includes 4 new contract & validation tests in `apps/api/tests/test_p1_financial_analytics_contract.py` covering valid SQL JSON fixtures, computed inclusive `days`, NULL preservation, missing keys, negative/NaN/Inf/boolean rejection, inverted windows, SQL migration key parity, and HTTP `502` on malformed DB responses).
-2. **Local PostgreSQL 18.4 Migration & RPC Verification:**
-   - Command: `python apps/api/tests/verify_postgres_migrations.py`
-   - Result: Exit `0` (Duration: `16s`) — Applied all 6 migrations on fresh DB `a1_chicken_center_test`; `Test 6.4` verified live `public.get_owner_financial_analytics` JSON output with real inserted `purchase_batches` (`12000.00`) and `operating_expenses` (`450.00`) keeping procurement & OPEX distinct and `gross_sales_revenue_inr`, `cost_of_goods_sold_inr`, `gross_profit_inr`, and `net_profit_inr` strictly `null`.
-3. **Frontend TypeScript, ESLint & Vitest (Mocked JSDOM):**
-   - Command: `npx --prefix apps/web tsc --project apps/web/tsconfig.json --noEmit; npm --prefix apps/web run lint; npm --prefix apps/web test -- --run`
-   - Result: Exit `0` (Duration: `32s`) — `tsc --noEmit` 0 errors, `next lint` `✔ No ESLint warnings or errors`, Vitest **6 test files passed (6), 78 tests passed (78)** in `14.05s` (updated `admin.test.tsx` financial analytics & overview tests + new non-zero fallback test).
-
-### Not Executed / Limitations
-- **Hosted Supabase / PostgREST Gateway Integration:** Not executed against live hosted Supabase cloud endpoints (no production credentials used). End-to-end HTTP checks in pytest use `httpx.MockTransport` paired with local PostgreSQL 18.4 RPC verification in `verify_postgres_migrations.py`.
+   - Result: Exit `0` — **73 passed in 2.08s** (`test_p1_financial_analytics_contract.py` covers explicit nulls, individual missing-key rejections, negative/NaN/Inf/boolean rejection, inverted windows, SQL parity, and HTTP `502`).
+2. **Local PostgreSQL 18.4 Migration & RPC Verification (`verify_postgres_migrations.py`):**
+   - Run on commit `f257877` (no SQL or DB harness files modified in this follow-up): Exit `0`, Duration `16s`, all migrations `000001`–`000006` and Tests `6.0`–`6.11` passed.
+3. **Frontend Typecheck, ESLint & Full Vitest Suite (Mocked JSDOM):**
+   - Commands: `npx --prefix apps/web tsc --project apps/web/tsconfig.json --noEmit; npm --prefix apps/web run lint; npm --prefix apps/web test -- --run`
+   - Result: Exit `0` — `tsc --noEmit` 0 errors, `next lint` `✔ No ESLint warnings or errors`, Vitest **6 test files passed (6), 81 passed (81)** (includes 30 tests in `admin.test.tsx`, with IST midnight tests verified under both local and `TZ=UTC` process startup).
+4. **Untested Scope:** Hosted Supabase / PostgREST gateway integration was not run against live cloud credentials.

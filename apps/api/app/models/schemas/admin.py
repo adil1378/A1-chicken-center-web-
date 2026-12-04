@@ -137,10 +137,10 @@ class FinancialAnalyticsReport(BaseSchema):
     reporting_window: FinancialReportingWindow
     procurement_expenditure_inr: float = Field(..., ge=0, allow_inf_nan=False)
     operating_expenses_inr: float = Field(..., ge=0, allow_inf_nan=False)
-    gross_sales_revenue_inr: Optional[float] = Field(None, ge=0, allow_inf_nan=False)
-    cost_of_goods_sold_inr: Optional[float] = Field(None, ge=0, allow_inf_nan=False)
-    gross_profit_inr: Optional[float] = Field(None, allow_inf_nan=False)
-    net_profit_inr: Optional[float] = Field(None, allow_inf_nan=False)
+    gross_sales_revenue_inr: Optional[float] = Field(..., ge=0, allow_inf_nan=False)
+    cost_of_goods_sold_inr: Optional[float] = Field(..., ge=0, allow_inf_nan=False)
+    gross_profit_inr: Optional[float] = Field(..., allow_inf_nan=False)
+    net_profit_inr: Optional[float] = Field(..., allow_inf_nan=False)
     profit_status: ProfitStatus
     audit_note: str = Field(..., min_length=1)
 

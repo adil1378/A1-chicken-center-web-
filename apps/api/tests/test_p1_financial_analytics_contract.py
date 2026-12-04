@@ -108,12 +108,16 @@ def test_pydantic_validates_realistic_sql_rpc_output_and_preserves_nulls():
 
 def test_pydantic_rejects_invalid_missing_and_malformed_financial_payloads():
     """Verify malformed, negative, NaN/Inf, boolean, inverted-date, or incomplete payloads fail validation."""
-    # 1. Missing required SQL keys
+    # 1. Missing required SQL keys (including required-but-nullable P&L / revenue / COGS fields)
     for missing_key in [
         "business_timezone",
         "reporting_window",
         "procurement_expenditure_inr",
         "operating_expenses_inr",
+        "gross_sales_revenue_inr",
+        "cost_of_goods_sold_inr",
+        "gross_profit_inr",
+        "net_profit_inr",
         "profit_status",
         "audit_note",
     ]:

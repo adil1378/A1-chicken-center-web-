@@ -21,6 +21,7 @@ import ProcurementManagementPage from "@/app/admin/procurement/page";
 import OperatingExpensesPage from "@/app/admin/expenses/page";
 import StaffManagementPage from "@/app/admin/staff/page";
 import FinancialAnalyticsPage from "@/app/admin/analytics/page";
+import { formatLocalCalendarDate, getLocalMonthToDateRange } from "@/utils/localDate";
 import {
   AdminCategory,
   AdminProduct,
@@ -542,7 +543,7 @@ describe("Phase 4, Step 4.5: Admin Dashboard UI Comprehensive Test Suite", () =>
       expect(screen.queryByText("Net Profit Status")).toBeNull();
     });
 
-    it("does not substitute ₹0 when financial analytics fetch fails on Overview", async () => {
+    it("does not substitute ₹0 or show a success badge when financial analytics is unavailable", async () => {
       localStorage.setItem("a1_admin_auth_session", JSON.stringify(DEMO_OWNER));
       vi.spyOn(adminApi, "getFinancialAnalytics").mockRejectedValueOnce(new Error("RPC error"));
 
@@ -558,6 +559,30 @@ describe("Phase 4, Step 4.5: Admin Dashboard UI Comprehensive Test Suite", () =>
 
       expect(screen.queryByText("₹0")).toBeNull();
       expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(2);
+
+      // Pending badge MUST use warning styling (amber), never success styling (emerald)
+      const pendingBadge = screen.getByText("Pending");
+      expect(pendingBadge.className).toContain("bg-amber-50");
+      expect(pendingBadge.className).toContain("text-amber-700");
+      expect(pendingBadge.className).not.toContain("bg-emerald-50");
+      expect(pendingBadge.className).not.toContain("text-emerald-700");
+    });
+
+    it("shows warning badge (not success) when netProfitInr is explicitly null", async () => {
+      localStorage.setItem("a1_admin_auth_session", JSON.stringify(DEMO_OWNER));
+      render(
+        <AdminAuthProvider>
+          <AdminDashboardPage />
+        </AdminAuthProvider>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText("insufficient data")).toBeDefined();
+      });
+
+      const statusBadge = screen.getByText("insufficient data");
+      expect(statusBadge.className).toContain("bg-amber-50");
+      expect(statusBadge.className).not.toContain("bg-emerald-50");
     });
 
     it("handles operational report fetch error gracefully with retry trigger", async () => {
@@ -1126,6 +1151,79 @@ describe("Phase 4, Step 4.5: Admin Dashboard UI Comprehensive Test Suite", () =>
       expect(screen.getAllByText("Insufficient Data").length).toBe(4);
       expect(screen.getByText(/Asia\/Kolkata/)).toBeDefined();
       expect(screen.getByText(/Server Audit Note:/i)).toBeDefined();
+    });
+
+    it("formats month-to-date window using local calendar date in IST (UTC+05:30) at midnight on the 1st", async () => {
+      const prevTz = process.env.TZ;
+      process.env.TZ = "Asia/Kolkata";
+      // 2026-12-01 00:00:00 IST == 2026-11-30T18:30:00.000Z (UTC date is still Nov 30)
+      const istMidnightDec1 = new Date("2026-11-30T18:30:00.000Z");
+
+      try {
+        expect(formatLocalCalendarDate(istMidnightDec1)).toBe("2026-12-01");
+        expect(getLocalMonthToDateRange(istMidnightDec1)).toEqual({
+          startDate: "2026-12-01",
+          endDate: "2026-12-01",
+        });
+
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(istMidnightDec1);
+        localStorage.setItem("a1_admin_auth_session", JSON.stringify(DEMO_OWNER));
+
+        render(
+          <AdminAuthProvider>
+            <FinancialAnalyticsPage />
+          </AdminAuthProvider>
+        );
+
+        await waitFor(() => {
+          expect(adminApi.getFinancialAnalytics).toHaveBeenCalledWith(
+            expect.any(String),
+            "2026-12-01",
+            "2026-12-01"
+          );
+        });
+      } finally {
+        vi.useRealTimers();
+        if (prevTz === undefined) {
+          delete process.env.TZ;
+        } else {
+          process.env.TZ = prevTz;
+        }
+      }
+    });
+
+    it("uses local calendar date window on Overview at IST midnight on the 1st of a month", async () => {
+      const prevTz = process.env.TZ;
+      process.env.TZ = "Asia/Kolkata";
+      const istMidnightDec1 = new Date("2026-11-30T18:30:00.000Z");
+
+      try {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(istMidnightDec1);
+        localStorage.setItem("a1_admin_auth_session", JSON.stringify(DEMO_OWNER));
+
+        render(
+          <AdminAuthProvider>
+            <AdminDashboardPage />
+          </AdminAuthProvider>
+        );
+
+        await waitFor(() => {
+          expect(adminApi.getFinancialAnalytics).toHaveBeenCalledWith(
+            expect.any(String),
+            "2026-12-01",
+            "2026-12-01"
+          );
+        });
+      } finally {
+        vi.useRealTimers();
+        if (prevTz === undefined) {
+          delete process.env.TZ;
+        } else {
+          process.env.TZ = prevTz;
+        }
+      }
     });
   });
 });

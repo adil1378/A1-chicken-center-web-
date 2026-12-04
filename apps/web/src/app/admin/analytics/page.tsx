@@ -17,6 +17,7 @@ import { adminApi } from "@/services/adminApi";
 import { FinancialAnalyticsReport } from "@/types/admin";
 import { OwnerGuard } from "@/components/admin/OwnerGuard";
 import { MetricCard } from "@/components/admin/MetricCard";
+import { getLocalMonthToDateRange } from "@/utils/localDate";
 
 export default function FinancialAnalyticsPage() {
   return (
@@ -29,12 +30,8 @@ export default function FinancialAnalyticsPage() {
 function FinancialAnalyticsContent() {
   const { token } = useAdminAuth();
 
-  // Initial window: start of current month to today
-  const today = new Date();
-  const defaultStart = new Date(today.getFullYear(), today.getMonth(), 1)
-    .toISOString()
-    .split("T")[0];
-  const defaultEnd = today.toISOString().split("T")[0];
+  // Initial window: start of current local calendar month to today
+  const { startDate: defaultStart, endDate: defaultEnd } = getLocalMonthToDateRange();
 
   const [startDate, setStartDate] = useState(defaultStart);
   const [endDate, setEndDate] = useState(defaultEnd);

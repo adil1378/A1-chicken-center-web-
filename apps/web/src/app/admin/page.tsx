@@ -22,6 +22,7 @@ import { useAdminAuth } from "@/context/AdminAuthContext";
 import { adminApi } from "@/services/adminApi";
 import { FinancialAnalyticsReport, OperationalStockReport } from "@/types/admin";
 import { MetricCard } from "@/components/admin/MetricCard";
+import { getLocalMonthToDateRange } from "@/utils/localDate";
 
 export default function AdminDashboardPage() {
   const { role, token } = useAdminAuth();
@@ -43,11 +44,7 @@ export default function AdminDashboardPage() {
 
       // 2. Owner-Only Financial Summary (Strictly conditional)
       if (isOwner) {
-        const today = new Date();
-        const start = new Date(today.getFullYear(), today.getMonth(), 1)
-          .toISOString()
-          .split("T")[0];
-        const end = today.toISOString().split("T")[0];
+        const { startDate: start, endDate: end } = getLocalMonthToDateRange();
         try {
           const finReport = await adminApi.getFinancialAnalytics(token, start, end);
           setFinancialData(finReport);
@@ -216,14 +213,18 @@ export default function AdminDashboardPage() {
             <MetricCard
               title="Net Profit Status"
               value={
-                financialData && financialData.netProfitInr !== null
+                financialData && financialData.netProfitInr != null
                   ? `₹${financialData.netProfitInr.toLocaleString("en-IN")}`
                   : "Insufficient Data"
               }
               subtitle={financialData?.auditNote || "Awaiting Phase 5 verified sales & COGS"}
               icon={TrendingUp}
               badge={financialData?.profitStatus?.replace(/_/g, " ") || "Pending"}
-              badgeVariant={financialData?.netProfitInr !== null ? "success" : "warning"}
+              badgeVariant={
+                financialData != null && financialData.netProfitInr != null
+                  ? "success"
+                  : "warning"
+              }
               isLoading={isLoading}
             />
           </div>
